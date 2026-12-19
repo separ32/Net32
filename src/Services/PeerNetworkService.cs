@@ -82,6 +82,7 @@ namespace Net32.Services
             info.AppVersion = AppInfo.Version;
             info.HasInternet = SystemInfoService.CheckInternetAccess();
             info.SmbPortOpen = SystemInfoService.IsTcpPortOpen("127.0.0.1", 445, 500);
+            info.WindowsUserHint = SystemInfoService.GetCurrentLoginHint();
             info.LastSeen = DateTime.Now;
 
             List<ShareInfo> shares = ShareService.GetShares();
@@ -588,8 +589,10 @@ namespace Net32.Services
                 }
                 else
                 {
-                    res.SmbMessage = "پورت 445 باز است اما ویندوز سیستم مقابل هنگام باز کردن پوشه‌ها درخواست نام کاربری/رمز عبور می‌دهد!";
-                    res.Recommendations.Add("برای رفع پنجره رمز عبور (The username or password is incorrect): روی سیستم مقابل (میزبان پوشه‌ها) در تب «چک‌لیست» گزینه «اشتراک‌گذاری بدون رمز عبور (فعال‌سازی واقعی Guest)» و روی این سیستم «AllowInsecureGuestAuth» و «SMB Signing» را اصلاح کنید.");
+                    string hint = (peer != null && !string.IsNullOrEmpty(peer.WindowsUserHint)) ? peer.WindowsUserHint : (peerIp + "\\Username");
+                    res.SmbMessage = "پورت 445 باز است و سیستم مقابل در حالت امن (نیازمند نام کاربری/رمز عبور) قرار دارد.";
+                    res.Recommendations.Add("حالت امن (پیشنهادی): روی دکمه «🔐 اتصال امن با یوزر/رمز» کلیک کنید و با نام کاربری «" + hint + "» و رمز اصلی ویندوز مقابل (نه پین ۴ رقمی) متصل شوید.");
+                    res.Recommendations.Add("حالت عمومی بدون رمز (اختیاری): اگر می‌خواهید بدون رمز متصل شوید، در تب «اشتراک پوشه» روی سیستم مقابل گزینه «فعال‌سازی دسترسی عمومی (Guest)» را بزنید.");
                 }
             }
             else

@@ -93,6 +93,27 @@ namespace Net32.Services
             return "WORKGROUP";
         }
 
+        public static string GetCurrentLoginHint()
+        {
+            try
+            {
+                // Try reading Microsoft Account email if signed in with MSA
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\IdentityCRL\UserExtendedProperties"))
+                {
+                    if (key != null)
+                    {
+                        string[] names = key.GetSubKeyNames();
+                        if (names != null && names.Length > 0 && names[0].Contains("@"))
+                        {
+                            return "MicrosoftAccount\\" + names[0];
+                        }
+                    }
+                }
+            }
+            catch { }
+            return Environment.MachineName + "\\" + Environment.UserName;
+        }
+
         public static string GetPrimaryLocalIp()
         {
             string fallback = "127.0.0.1";

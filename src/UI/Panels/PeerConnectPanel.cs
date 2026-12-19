@@ -161,15 +161,19 @@ namespace Net32.UI.Panels
             _btnSpeedTest = Theme.CreateButton("⚡ تست سرعت شبکه (Mbps)", Theme.Warning, 185, 34);
             _btnSpeedTest.Click += delegate(object s, EventArgs e) { RunSpeedTestAsync(); };
 
-            _btnOpenShares = Theme.CreateButton("📂 باز کردن پوشه‌های اشتراکی (\\\\IP)", Color.FromArgb(71, 85, 105), 220, 34);
+            _btnOpenShares = Theme.CreateButton("📂 پوشه‌های مقابل (\\\\IP)", Color.FromArgb(71, 85, 105), 175, 34);
             _btnOpenShares.Click += delegate(object s, EventArgs e)
             {
                 string ip = _txtPeerIp.Text.Trim();
                 if (!string.IsNullOrEmpty(ip)) ShareService.OpenUncInExplorer("\\\\" + ip);
             };
 
+            Button btnSecureCred = Theme.CreateButton("🔐 اتصال امن (با یوزر/رمز)", Theme.Indigo, 185, 34);
+            btnSecureCred.Click += delegate { OpenSecureCredentialsDialog(); };
+
             actionFlow.Controls.Add(_btnSendFile);
             actionFlow.Controls.Add(_btnSpeedTest);
+            actionFlow.Controls.Add(btnSecureCred);
             actionFlow.Controls.Add(_btnOpenShares);
 
             _progressBar = new ProgressBar
@@ -287,6 +291,10 @@ namespace Net32.UI.Panels
                     sb.AppendLine("  • سیستم‌عامل: " + res.RemoteInfo.OsName);
                     sb.AppendLine("  • نقش انتخابی: " + res.RemoteInfo.ScenarioName);
                     sb.AppendLine("  • گروه کاری (Workgroup): " + res.RemoteInfo.Workgroup);
+                    if (!string.IsNullOrEmpty(res.RemoteInfo.WindowsUserHint))
+                    {
+                        sb.AppendLine("  • نام کاربری پیشنهادی برای اتصال امن: " + res.RemoteInfo.WindowsUserHint);
+                    }
                     if (res.RemoteInfo.Shares != null && res.RemoteInfo.Shares.Count > 0)
                     {
                         sb.AppendLine("  • پوشه‌های اشتراکی فعال: " + string.Join(" ، ", res.RemoteInfo.Shares.ToArray()));
@@ -364,6 +372,105 @@ namespace Net32.UI.Panels
                         });
                     }
                 });
+            }
+        }
+
+        private void OpenSecureCredentialsDialog()
+        {
+            string ip = _txtPeerIp.Text.Trim();
+            if (string.IsNullOrEmpty(ip))
+            {
+                MessageBox.Show("ابتدا آی‌پی سیستم مقابل را وارد کنید.", "توجه", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            string suggestedUser = ip + "\\User";
+            foreach (PeerInfo p in _peerService.GetDiscoveredPeers())
+            {
+                if (p.IpAddress == ip && !string.IsNullOrEmpty(p.WindowsUserHint))
+                {
+                    suggestedUser = p.WindowsUserHint;
+                    break;
+                }
+            }
+
+            using (Form dlg = new Form())
+            {
+                dlg.Text = "اتصال امن با نام کاربری و رمز ویندوز مقابل";
+                dlg.Size = new Size(490, 310);
+                dlg.StartPosition = FormStartPosition.CenterParent;
+                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dlg.MaximizeBox = false;
+                dlg.MinimizeBox = false;
+                dlg.BackColor = Theme.BgMain;
+                dlg.ForeColor = Theme.TextPrimary;
+                dlg.Font = Theme.FontBody;
+                dlg.RightToLeft = RightToLeft.Yes;
+                dlg.Padding = new Padding(16);
+
+                Label info = new Label
+                {
+                    Text = "اگر می‌خواهید بدون فعال‌کردن Guest (در حالت امن) به پوشه‌های " + ip + " وصل شوید:\n• نام کاربری ویندوز سیستم مقابل را تایید کنید (اگر اکانت مایکروسافت است: MicrosoftAccount\\ایمیل).\n• رمز عبور اصلی ویندوز مقابل را وارد کنید (پین ۴ رقمی در شبکه کار نمی‌کند).",
+                    Font = Theme.FontSmall,
+                    ForeColor = Theme.AccentHover,
+                    Dock = DockStyle.Top,
+                    Height = 68,
+                    TextAlign = ContentAlignment.TopRight
+                };
+
+                Label lUser = new Label { Text = "نام کاربری سیستم مقابل:", Dock = DockStyle.Top, Height = 22, ForeColor = Theme.TextSecondary, TextAlign = ContentAlignment.MiddleRight };
+                TextBox tbUser = Theme.CreateInput(suggestedUser, 420);
+                tbUser.Dock = DockStyle.Top;
+                tbUser.RightToLeft = RightToLeft.No;
+
+                Label lPass = new Label { Text = "رمز عبور اصلی ویندوز مقابل:", Dock = DockStyle.Top, Height = 26, ForeColor = Theme.TextSecondary, TextAlign = ContentAlignment.MiddleRight };
+                TextBox tbPass = Theme.CreateInput("", 420);
+                tbPass.Dock = DockStyle.Top;
+                tbPass.RightToLeft = RightToLeft.No;
+                tbPass.UseSystemPasswordChar = true;
+
+                Panel btnRow = new Panel { Dock = DockStyle.Bottom, Height = 44 };
+                Button btnOk = Theme.CreateButton("🔐 ذخیره و باز کردن پوشه‌ها", Theme.Success, 200, 36);
+                btnOk.Dock = DockStyle.Left;
+                btnOk.Click += delegate
+                {
+                    string u = tbUser.Text.Trim();
+                    string pw = tbPass.Text;
+                    if (string.IsNullOrEmpty(u))
+                    {
+                        MessageBox.Show("نام کاربری را وارد کنید.", "توجه", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    CommandRunner.Run("cmdkey", "/delete:" + ip);
+                    CommandRunner.Run("net", "use * /delete /y");
+                    CommandResult r = CommandRunner.Run("cmdkey", string.Format("/add:{0} /user:\"{1}\" /pass:\"{2}\"", ip, u, pw));
+                    if (r.Success)
+                    {
+                        ShareService.OpenUncInExplorer("\\\\" + ip);
+                        dlg.DialogResult = DialogResult.OK;
+                        dlg.Close();
+                    }
+                    else
+                    {
+                        MessageBox.Show("خطا در ذخیره اطلاعات ورود:\n" + r.StdOut + "\n" + r.StdErr, "خطا", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                };
+
+                Button btnCancel = Theme.CreateButton("انصراف", Color.FromArgb(71, 85, 105), 90, 36);
+                btnCancel.Dock = DockStyle.Right;
+                btnCancel.Click += delegate { dlg.Close(); };
+
+                btnRow.Controls.Add(btnOk);
+                btnRow.Controls.Add(btnCancel);
+
+                dlg.Controls.Add(btnRow);
+                dlg.Controls.Add(tbPass);
+                dlg.Controls.Add(lPass);
+                dlg.Controls.Add(tbUser);
+                dlg.Controls.Add(lUser);
+                dlg.Controls.Add(info);
+
+                dlg.ShowDialog(this);
             }
         }
 

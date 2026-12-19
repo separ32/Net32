@@ -659,10 +659,11 @@ namespace Net32.Services
         {
             CheckItem item = new CheckItem();
             item.Id = "guest_share";
-            item.Category = "اشتراک فایل";
-            item.Title = "اشتراک‌گذاری بدون رمز عبور (فعال‌سازی واقعی Guest + رفع خطای Password)";
-            item.Description = "حساب Guest را فعال، محدودیت SeDenyNetworkLogonRight را حذف و اشتراک‌گذاری بدون رمز را در ویندوز 7 تا 11 باز می‌کند.";
-            item.HelpTip = "رفع قطعی پنجره Enter your credentials / The username or password is incorrect هنگام باز کردن \\\\IP روی ویندوز 11 (24H2/25H2)!";
+            item.Category = "اشتراک فایل (اختیاری)";
+            item.Title = "حالت اشتراک عمومی بدون رمز (Guest — اختیاری)";
+            item.Description = "فقط اگر می‌خواهید سیستم‌های شبکه بدون وارد کردن رمز به پوشه‌های اشتراکی دسترسی داشته باشند این گزینه را فعال کنید.";
+            item.HelpTip = "در حالت پیش‌فرض (امن)، Guest خاموش است و اتصال با نام کاربری و رمز اصلی ویندوز انجام می‌شود. برای دسترسی عمومی بدون رمز، می‌توانید این مورد را فعال کنید.";
+            item.IsRecommended = false;
 
             try
             {
@@ -676,17 +677,12 @@ namespace Net32.Services
                     if (guestActive && ea == 1 && ra == 0 && bp == 0)
                     {
                         item.Status = CheckStatus.Ok;
-                        item.StatusDetail = "حساب Guest فعال و دسترسی اشتراکی بدون رمز آماده است.";
-                    }
-                    else if (!guestActive)
-                    {
-                        item.Status = CheckStatus.Error;
-                        item.StatusDetail = "حساب Guest غیرفعال است! به همین دلیل ویندوز 11 هنگام باز کردن \\\\IP درخواست رمز عبور می‌دهد و خطای Password می‌دهد.";
+                        item.StatusDetail = "حالت عمومی بدون رمز (Guest) فعال است.";
                     }
                     else
                     {
-                        item.Status = CheckStatus.Warning;
-                        item.StatusDetail = "تنظیمات اشتراک بدون رمز کامل نیست (روی رفع مشکل بزنید).";
+                        item.Status = CheckStatus.Ok;
+                        item.StatusDetail = "حالت امن فعال است (Guest خاموش — اتصال با یوزر و رمز اصلی ویندوز).";
                     }
                 }
             }
@@ -779,7 +775,38 @@ namespace Net32.Services
             CommandRunner.Run("net", "stop LanmanServer /y");
             EnsureServiceRunning("LanmanServer");
 
-            message = "اشتراک‌گذاری بدون رمز عبور کاملاً فعال شد (حساب Guest روشن، محدودیت SeDenyNetworkLogonRight حذف و سرویس Server ریستارت شد). این کار را روی سیستم مقابل هم انجام دهید.";
+            message = "اشتراک‌گذاری عمومی بدون رمز عبور (Guest) فعال شد. برای بازگشت به حالت امن، در تب اشتراک پوشه روی «بستن Guest» کلیک کنید.";
+            return true;
+        }
+
+        public static bool DisableGuestShare(out string message)
+        {
+            try
+            {
+                string guestName = "Guest";
+                using (System.Management.ManagementObjectSearcher s = new System.Management.ManagementObjectSearcher(
+                    "SELECT Name FROM Win32_UserAccount WHERE LocalAccount = True AND SID LIKE '%-501'"))
+                {
+                    foreach (System.Management.ManagementObject obj in s.Get())
+                    {
+                        guestName = Convert.ToString(obj["Name"]);
+                        break;
+                    }
+                }
+                CommandRunner.Run("net", string.Format("user \"{0}\" /active:no", guestName));
+            }
+            catch { }
+
+            using (RegistryKey key = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Control\Lsa"))
+            {
+                key.SetValue("everyoneincludesanonymous", 0, RegistryValueKind.DWord);
+                key.SetValue("restrictanonymous", 1, RegistryValueKind.DWord);
+            }
+            CommandRunner.Run("net", "use * /delete /y");
+            CommandRunner.Run("net", "stop LanmanServer /y");
+            EnsureServiceRunning("LanmanServer");
+
+            message = "حساب Guest غیرفعال شد و سیستم به حالت امن (اتصال فقط با یوزر و رمز ویندوز) بازگشت.";
             return true;
         }
 

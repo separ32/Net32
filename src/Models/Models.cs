@@ -206,6 +206,7 @@ namespace Net32.Models
         public string AppVersion { get; set; }
         public bool HasInternet { get; set; }
         public bool SmbPortOpen { get; set; }
+        public string WindowsUserHint { get; set; }
         public List<string> Shares { get; set; }
         public DateTime LastSeen { get; set; }
 

@@ -107,7 +107,7 @@ namespace Net32.UI.Panels
                 Padding = new Padding(6, 4, 6, 0)
             };
 
-            Button btnCreateShare = Theme.CreateButton("✔ اشتراک‌گذاری پوشه", Theme.Success, 175, 32);
+            Button btnCreateShare = Theme.CreateButton("✔ اشتراک‌گذاری پوشه", Theme.Success, 160, 32);
             btnCreateShare.Click += delegate(object s, EventArgs e)
             {
                 string msg;
@@ -116,8 +116,29 @@ namespace Net32.UI.Panels
                 RefreshShares();
             };
 
+            Button btnEnableGuest = Theme.CreateButton("🔓 دسترسی عمومی (Guest)", Theme.Warning, 165, 32);
+            btnEnableGuest.Click += delegate
+            {
+                if (MessageBox.Show("حالت عمومی (Guest) باعث می‌شود سیستم‌های شبکه محلی بدون نیاز به رمز عبور به پوشه‌های اشتراکی دسترسی داشته باشند.\nآیا فعال شود؟", "حالت عمومی (Guest)", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                {
+                    string msg;
+                    DiagnosticsService.FixCheckItem("guest_share", new AppConfig(), out msg);
+                    MessageBox.Show(msg, "حالت عمومی فعال شد", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            };
+
+            Button btnDisableGuest = Theme.CreateButton("🔒 حالت امن (بستن Guest)", Theme.Indigo, 165, 32);
+            btnDisableGuest.Click += delegate
+            {
+                string msg;
+                DiagnosticsService.DisableGuestShare(out msg);
+                MessageBox.Show(msg, "حالت امن فعال شد", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+
             row2.Controls.Add(btnCreateShare);
             row2.Controls.Add(_chkAllowWrite);
+            row2.Controls.Add(btnDisableGuest);
+            row2.Controls.Add(btnEnableGuest);
 
             createCard.Controls.Add(row2);
             createCard.Controls.Add(row1);
