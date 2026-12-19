@@ -147,32 +147,42 @@ namespace Net32.Services
             // Clean old drive letter & avoid Error 1219 (multiple connections)
             CommandRunner.Run("net", string.Format("use {0} /delete /y", letter));
 
-            // First try mapping using Windows Credential Manager (prevents Error 1219 when already connected!)
+            // 1. Try mapping using Windows Credential Manager (works cleanly when already authenticated!)
             CommandResult res = CommandRunner.Run("net", string.Format("use {0} \"{1}\" /persistent:yes", letter, cleanUnc));
             if (!res.Success && !string.IsNullOrEmpty(effUser))
             {
                 if (!string.IsNullOrEmpty(host))
                 {
                     CommandRunner.Run("net", string.Format("use \\\\{0}\\IPC$ /delete /y", host));
+                    CommandRunner.Run("net", string.Format("use \\\\{0} /delete /y", host));
                 }
                 res = CommandRunner.Run("net", string.Format("use {0} \"{1}\" /user:\"{2}\" \"{3}\" /persistent:yes", letter, cleanUnc, effUser, effPass));
             }
 
-            // Also map in the non-elevated Explorer session immediately so Z: appears in This PC right away without reboot!
+            // 2. Also map in the non-elevated Explorer session via clean temp .cmd (zero quote-escaping bugs!)
             try
             {
-                CommandRunner.Run("runas", string.Format("/trustlevel:0x20000 \"cmd /c net use {0} /delete /y & net use {0} \\\"{1}\\\" /persistent:yes\"", letter, cleanUnc), 8000);
+                string mapCmd = Path.Combine(Path.GetTempPath(), "net32_map_drive.cmd");
+                string cmdContent = "@echo off\r\nnet use " + letter + " /delete /y >nul 2>&1\r\n";
+                if (!string.IsNullOrEmpty(effUser))
+                {
+                    cmdContent += string.Format("cmdkey /add:{0} /user:\"{1}\" /pass:\"{2}\" >nul 2>&1\r\n", host, effUser, effPass);
+                }
+                cmdContent += string.Format("net use {0} \"{1}\" /persistent:yes >nul 2>&1\r\n", letter, cleanUnc);
+                File.WriteAllText(mapCmd, cmdContent, System.Text.Encoding.Default);
+                CommandRunner.Run("runas", string.Format("/trustlevel:0x20000 \"cmd /c \\\"{0}\\\"\"", mapCmd), 8000);
+                try { File.Delete(mapCmd); } catch { }
             }
             catch { }
 
             if (res.Success)
             {
-                message = string.Format("درایو شبکه {0} با موفقیت به {1} متصل شد!\n(اعتبارنامه ذخیره شد و درایو هم در This PC در دسترس است)", letter, cleanUnc);
-                OpenUncInExplorer(letter + "\\");
+                message = string.Format("درایو شبکه {0} با موفقیت به {1} متصل شد!\n(درایو اکنون در This PC در دسترس است)", letter, cleanUnc);
+                OpenUncInExplorer(cleanUnc);
                 return true;
             }
             message = "اتصال درایو شبکه ناموفق بود:\n" + res.StdErr + "\n" + res.StdOut +
-                      "\n💡 نکته: اگر نام کاربری یا رمز وارد نکرده‌اید، ابتدا در تب «ارتباط و فایل» روی «🔐 اتصال امن» بزنید یا یوزر/رمز را همینجا وارد کنید.";
+                      "\n💡 نکته: مطمئن شوید نام کاربری و رمز عبور اصلی ویندوز مقابل (نه پین ۴ رقمی) صحیح است و مسیر اشتراک وجود دارد.";
             return false;
         }
 

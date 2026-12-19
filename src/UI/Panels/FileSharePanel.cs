@@ -206,10 +206,10 @@ namespace Net32.UI.Panels
             listCard.Controls.Add(_gridShares);
             listCard.Controls.Add(listToolbar);
 
-            // Map Network Drive Card
+            // Map Network Drive Card (generous height so nothing wraps/clips!)
             Panel mapCard = Theme.CreateCard(14);
             mapCard.Dock = DockStyle.Top;
-            mapCard.Height = 135;
+            mapCard.Height = 158;
 
             Label lblMapTitle = new Label
             {
@@ -248,60 +248,19 @@ namespace Net32.UI.Panels
             FlowLayoutPanel mapRow2 = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 40,
+                Height = 46,
                 FlowDirection = FlowDirection.RightToLeft,
-                Padding = new Padding(0, 4, 0, 0)
+                Padding = new Padding(0, 6, 0, 0)
             };
 
-            Button btnMap = Theme.CreateButton("🔗 اتصال به عنوان درایو شبکه", Theme.Accent, 200, 32);
+            Button btnMap = Theme.CreateButton("🔗 اتصال به عنوان درایو شبکه", Theme.Accent, 200, 34);
             btnMap.Click += delegate(object s, EventArgs e)
             {
                 string unc = _txtMapUnc.Text.Trim();
                 string user = _txtMapUser.Text.Trim();
                 string pass = _txtMapPass.Text;
 
-                // Auto-detect remote username from peer Net32 and ask ONLY for password if needed!
-                if (string.IsNullOrEmpty(user) && _peerService != null && unc.StartsWith("\\\\"))
-                {
-                    string rest = unc.Substring(2);
-                    int slash = rest.IndexOf('\\');
-                    string host = slash > 0 ? rest.Substring(0, slash) : rest;
-
-                    bool alreadySaved = string.Equals(host, ShareService.LastConnectedHost, StringComparison.OrdinalIgnoreCase) &&
-                                        !string.IsNullOrEmpty(ShareService.LastConnectedUser);
-                    if (!alreadySaved)
-                    {
-                        string detectedUser = "";
-                        foreach (PeerInfo p in _peerService.GetDiscoveredPeers())
-                        {
-                            if (p.IpAddress == host && !string.IsNullOrEmpty(p.WindowsUserHint))
-                            {
-                                detectedUser = p.WindowsUserHint;
-                                break;
-                            }
-                        }
-                        if (string.IsNullOrEmpty(detectedUser))
-                        {
-                            Cursor.Current = Cursors.WaitCursor;
-                            PeerInfo live = _peerService.QueryPeerInfo(host, 2000);
-                            Cursor.Current = Cursors.Default;
-                            if (live != null && !string.IsNullOrEmpty(live.WindowsUserHint))
-                                detectedUser = live.WindowsUserHint;
-                        }
-
-                        if (!string.IsNullOrEmpty(detectedUser))
-                        {
-                            string enteredPass;
-                            if (PromptPasswordForDetectedUser(host, detectedUser, out enteredPass))
-                            {
-                                user = detectedUser;
-                                pass = enteredPass;
-                                _txtMapUser.Text = user;
-                                _txtMapPass.Text = pass;
-                            }
-                        }
-                    }
-                }
+                EnsureCredentialsForUnc(unc, ref user, ref pass);
 
                 string msg;
                 bool ok = ShareService.MapNetworkDrive(
@@ -313,10 +272,26 @@ namespace Net32.UI.Panels
                 MessageBox.Show(msg, ok ? "موفق" : "خطا", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Error);
             };
 
-            Button btnOpenDirect = Theme.CreateButton("📂 باز کردن مستقیم در Explorer", Color.FromArgb(71, 85, 105), 195, 32);
+            Button btnOpenDirect = Theme.CreateButton("📂 باز کردن مستقیم در Explorer", Theme.Success, 205, 34);
             btnOpenDirect.Click += delegate(object s, EventArgs e)
             {
-                ShareService.OpenUncInExplorer(_txtMapUnc.Text.Trim());
+                string unc = _txtMapUnc.Text.Trim();
+                if (string.IsNullOrEmpty(unc)) return;
+                string user = _txtMapUser.Text.Trim();
+                string pass = _txtMapPass.Text;
+
+                EnsureCredentialsForUnc(unc, ref user, ref pass);
+
+                if (unc.StartsWith("\\\\") && !string.IsNullOrEmpty(user))
+                {
+                    string rest = unc.Substring(2);
+                    int slash = rest.IndexOf('\\');
+                    string host = slash > 0 ? rest.Substring(0, slash) : rest;
+                    ShareService.RememberPeerCredentials(host, user, pass);
+                    CommandRunner.Run("cmdkey", "/delete:" + host);
+                    CommandRunner.Run("cmdkey", string.Format("/add:{0} /user:\"{1}\" /pass:\"{2}\"", host, user, pass));
+                }
+                ShareService.OpenUncInExplorer(unc);
             };
 
             mapRow2.Controls.Add(MakeLbl("رمز عبور (اختیاری):"));
@@ -335,6 +310,56 @@ namespace Net32.UI.Panels
             this.Controls.Add(createCard);
             this.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 10 });
             this.Controls.Add(helpBanner);
+        }
+
+        private void EnsureCredentialsForUnc(string unc, ref string user, ref string pass)
+        {
+            if (!string.IsNullOrEmpty(user) || _peerService == null || string.IsNullOrEmpty(unc) || !unc.StartsWith("\\\\"))
+                return;
+
+            string rest = unc.Substring(2);
+            int slash = rest.IndexOf('\\');
+            string host = slash > 0 ? rest.Substring(0, slash) : rest;
+
+            if (string.Equals(host, ShareService.LastConnectedHost, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrEmpty(ShareService.LastConnectedUser))
+            {
+                user = ShareService.LastConnectedUser;
+                pass = ShareService.LastConnectedPass ?? "";
+                _txtMapUser.Text = user;
+                _txtMapPass.Text = pass;
+                return;
+            }
+
+            string detectedUser = "";
+            foreach (PeerInfo p in _peerService.GetDiscoveredPeers())
+            {
+                if (p.IpAddress == host && !string.IsNullOrEmpty(p.WindowsUserHint))
+                {
+                    detectedUser = p.WindowsUserHint;
+                    break;
+                }
+            }
+            if (string.IsNullOrEmpty(detectedUser))
+            {
+                Cursor.Current = Cursors.WaitCursor;
+                PeerInfo live = _peerService.QueryPeerInfo(host, 2000);
+                Cursor.Current = Cursors.Default;
+                if (live != null && !string.IsNullOrEmpty(live.WindowsUserHint))
+                    detectedUser = live.WindowsUserHint;
+            }
+
+            if (!string.IsNullOrEmpty(detectedUser))
+            {
+                string enteredPass;
+                if (PromptPasswordForDetectedUser(host, detectedUser, out enteredPass))
+                {
+                    user = detectedUser;
+                    pass = enteredPass;
+                    _txtMapUser.Text = user;
+                    _txtMapPass.Text = pass;
+                }
+            }
         }
 
         private bool PromptPasswordForDetectedUser(string host, string detectedUser, out string password)
@@ -420,7 +445,7 @@ namespace Net32.UI.Panels
                 _gridShares.Rows.Add(s.Name, s.Path, string.Format("\\\\{0}\\{1}", ip, s.Name));
             }
 
-            // Auto-populate Map Network Drive host & saved credentials from Secure Connect!
+            // Auto-populate Map Network Drive host & first remote share from discovered peer or last Secure Connect!
             if (!string.IsNullOrEmpty(ShareService.LastConnectedHost))
             {
                 if (string.IsNullOrWhiteSpace(_txtMapUnc.Text) || _txtMapUnc.Text.StartsWith(@"\\192.168.137.1"))
@@ -431,6 +456,15 @@ namespace Net32.UI.Panels
                 {
                     _txtMapUser.Text = ShareService.LastConnectedUser;
                     _txtMapPass.Text = ShareService.LastConnectedPass ?? "";
+                }
+            }
+            else if (_peerService != null && (string.IsNullOrWhiteSpace(_txtMapUnc.Text) || _txtMapUnc.Text.StartsWith(@"\\192.168.137.1")))
+            {
+                List<PeerInfo> peers = _peerService.GetDiscoveredPeers();
+                if (peers.Count > 0)
+                {
+                    string firstShare = (peers[0].Shares != null && peers[0].Shares.Count > 0) ? peers[0].Shares[0] : "SharedFiles";
+                    _txtMapUnc.Text = @"\\" + peers[0].IpAddress + @"\" + firstShare;
                 }
             }
         }
