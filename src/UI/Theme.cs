@@ -1,12 +1,56 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace Net32.UI
 {
     public static class Theme
     {
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr hWnd, string pszSubAppName, string pszSubIdList);
+
+        public static void ApplyDarkScrollbars(Control control)
+        {
+            if (control == null || control.IsDisposed) return;
+            try
+            {
+                if (control.IsHandleCreated)
+                {
+                    SetWindowTheme(control.Handle, "DarkMode_Explorer", null);
+                }
+                else
+                {
+                    control.HandleCreated += delegate(object s, EventArgs e)
+                    {
+                        try
+                        {
+                            Control c = s as Control;
+                            if (c != null && !c.IsDisposed && c.IsHandleCreated)
+                            {
+                                SetWindowTheme(c.Handle, "DarkMode_Explorer", null);
+                            }
+                        }
+                        catch { }
+                    };
+                }
+            }
+            catch { }
+        }
+
+        public static void ApplyDarkThemeRecursive(Control root)
+        {
+            if (root == null || root.IsDisposed) return;
+            if (root is ScrollableControl || root is RichTextBox || root is TextBoxBase || root is DataGridView || root is ListBox || root is ComboBox || root is TreeView || root is ListView)
+            {
+                ApplyDarkScrollbars(root);
+            }
+            foreach (Control child in root.Controls)
+            {
+                ApplyDarkThemeRecursive(child);
+            }
+        }
         // Material Design 3 Dark Slate Surface Elevation Hierarchy
         public static readonly Color BgMain = Color.FromArgb(11, 16, 32);         // Surface 0 (#0B1020)
         public static readonly Color BgSidebar = Color.FromArgb(15, 22, 41);      // Surface 1 (#0F1629)
@@ -175,6 +219,7 @@ namespace Net32.UI
             grid.DefaultCellStyle.Padding = new Padding(4, 2, 4, 2);
             grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(18, 27, 48);
             grid.RowTemplate.Height = 34;
+            ApplyDarkScrollbars(grid);
         }
 
         public static Color Lighten(Color c, int amount)
@@ -413,6 +458,10 @@ namespace Net32.UI
 
     public class DarkComboBox : ComboBox
     {
+        private const int WM_PAINT = 0x000F;
+        private bool _hover;
+        private bool _dropped;
+
         public DarkComboBox()
         {
             this.DrawMode = DrawMode.OwnerDrawFixed;
@@ -420,25 +469,144 @@ namespace Net32.UI
             this.FlatStyle = FlatStyle.Flat;
             this.BackColor = Theme.BgInput;
             this.ForeColor = Theme.TextPrimary;
-            this.ItemHeight = 24;
+            this.ItemHeight = 26;
             this.RightToLeft = RightToLeft.Yes;
+            this.Cursor = Cursors.Hand;
+            Theme.ApplyDarkScrollbars(this);
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnDropDown(EventArgs e) { _dropped = true; Invalidate(); base.OnDropDown(e); }
+        protected override void OnDropDownClosed(EventArgs e) { _dropped = false; Invalidate(); base.OnDropDownClosed(e); }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == WM_PAINT)
+            {
+                PaintCustomChrome();
+            }
+        }
+
+        private void PaintCustomChrome()
+        {
+            if (!this.IsHandleCreated || this.Width <= 4 || this.Height <= 4) return;
+            try
+            {
+                using (Graphics g = this.CreateGraphics())
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    bool isRtl = (this.RightToLeft == RightToLeft.Yes);
+                    Color parentBg = this.Parent != null ? this.Parent.BackColor : Theme.BgCard;
+                    if (parentBg == Color.Transparent) parentBg = Theme.BgCard;
+
+                    Color fill = _dropped ? Color.FromArgb(18, 28, 52) : (_hover ? Color.FromArgb(16, 25, 46) : Theme.BgInput);
+                    Color border = _dropped ? Theme.AccentHover : (_hover ? Theme.Accent : Theme.Border);
+
+                    if (this.DropDownStyle == ComboBoxStyle.DropDownList)
+                    {
+                        using (SolidBrush clear = new SolidBrush(parentBg))
+                        {
+                            g.FillRectangle(clear, 0, 0, this.Width, this.Height);
+                        }
+
+                        Rectangle box = new Rectangle(1, 1, this.Width - 3, this.Height - 3);
+                        using (GraphicsPath path = IconGenerator.RoundedRect(box, 8))
+                        {
+                            using (SolidBrush bg = new SolidBrush(fill))
+                            {
+                                g.FillPath(bg, path);
+                            }
+                            using (Pen p = new Pen(border, 1.2f))
+                            {
+                                g.DrawPath(p, path);
+                            }
+                        }
+
+                        int arrowArea = 26;
+                        int arrowCx = isRtl ? 14 : (this.Width - 14);
+                        int arrowCy = this.Height / 2;
+                        DrawChevron(g, arrowCx, arrowCy, _dropped ? Theme.AccentHover : (_hover ? Theme.TextPrimary : Theme.TextSecondary), _dropped);
+
+                        string txt = this.SelectedIndex >= 0 ? this.GetItemText(this.Items[this.SelectedIndex]) : this.Text;
+                        Rectangle textRect = isRtl
+                            ? new Rectangle(arrowArea, 1, Math.Max(4, this.Width - arrowArea - 10), this.Height - 2)
+                            : new Rectangle(10, 1, Math.Max(4, this.Width - arrowArea - 10), this.Height - 2);
+                        TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
+                        if (isRtl) flags |= TextFormatFlags.Right | TextFormatFlags.RightToLeft;
+                        TextRenderer.DrawText(g, txt, this.Font, textRect, this.Enabled ? Theme.TextPrimary : Theme.TextSecondary, flags);
+                    }
+                    else
+                    {
+                        // Editable DropDown: cleanly mask out classic gray Win32 button & border while preserving the inner edit box!
+                        int btnW = SystemInformation.VerticalScrollBarWidth + 4;
+                        Rectangle btnRect = isRtl
+                            ? new Rectangle(0, 0, btnW, this.Height)
+                            : new Rectangle(this.Width - btnW, 0, btnW, this.Height);
+
+                        using (SolidBrush bg = new SolidBrush(fill))
+                        {
+                            g.FillRectangle(bg, btnRect);
+                        }
+                        using (Pen frame = new Pen(border, 1.5f))
+                        {
+                            g.DrawRectangle(frame, 0, 0, this.Width - 1, this.Height - 1);
+                            g.DrawRectangle(frame, 1, 1, this.Width - 3, this.Height - 3);
+                        }
+                        int arrowCx = isRtl ? (btnW / 2) : (this.Width - btnW / 2);
+                        DrawChevron(g, arrowCx, this.Height / 2, _dropped ? Theme.AccentHover : Theme.TextSecondary, _dropped);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private static void DrawChevron(Graphics g, int cx, int cy, Color color, bool up)
+        {
+            using (Pen pen = new Pen(color, 1.8f))
+            {
+                pen.StartCap = LineCap.Round;
+                pen.EndCap = LineCap.Round;
+                if (up)
+                {
+                    g.DrawLine(pen, cx - 4, cy + 2, cx, cy - 2);
+                    g.DrawLine(pen, cx, cy - 2, cx + 4, cy + 2);
+                }
+                else
+                {
+                    g.DrawLine(pen, cx - 4, cy - 2, cx, cy + 2);
+                    g.DrawLine(pen, cx, cy + 2, cx + 4, cy - 2);
+                }
+            }
         }
 
         protected override void OnDrawItem(DrawItemEventArgs e)
         {
             if (e.Index < 0) return;
             bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-            Color bg = selected ? Theme.Accent : Theme.BgCard;
+            Color bg = selected ? Color.FromArgb(24, 90, 157) : Theme.BgSidebar;
             Color fg = selected ? Color.White : Theme.TextPrimary;
 
-            using (SolidBrush b = new SolidBrush(bg))
+            using (SolidBrush b = new SolidBrush(Theme.BgSidebar))
             {
                 e.Graphics.FillRectangle(b, e.Bounds);
             }
 
+            if (selected)
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                Rectangle pill = new Rectangle(e.Bounds.X + 3, e.Bounds.Y + 1, Math.Max(4, e.Bounds.Width - 6), Math.Max(4, e.Bounds.Height - 2));
+                using (GraphicsPath p = IconGenerator.RoundedRect(pill, 6))
+                using (SolidBrush sb = new SolidBrush(bg))
+                {
+                    e.Graphics.FillPath(sb, p);
+                }
+            }
+
             string text = this.GetItemText(this.Items[e.Index]);
-            Rectangle r = new Rectangle(e.Bounds.X + 6, e.Bounds.Y, e.Bounds.Width - 12, e.Bounds.Height);
-            TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+            Rectangle r = new Rectangle(e.Bounds.X + 10, e.Bounds.Y, Math.Max(4, e.Bounds.Width - 20), e.Bounds.Height);
+            TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
             if (this.RightToLeft == RightToLeft.Yes) flags |= TextFormatFlags.Right | TextFormatFlags.RightToLeft;
             TextRenderer.DrawText(e.Graphics, text, this.Font, r, fg, flags);
         }

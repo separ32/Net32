@@ -32,6 +32,20 @@ namespace Net32.UI
         private Label _lblStatusBar;
         private Label _lblHeaderRole;
         private Button _btnWinMax;
+        private TextBox _txtQuickSearch;
+        private ListBox _searchPopup;
+        private bool _searchPlaceholderActive = true;
+        private readonly List<SearchEntry> _searchIndex = new List<SearchEntry>();
+
+        private class SearchEntry
+        {
+            public string Title;
+            public string Keywords;
+            public string TargetKey;
+            public string GoalKey;
+            public bool IsAssistant;
+            public override string ToString() { return Title; }
+        }
 
         private readonly Dictionary<string, Control> _panels = new Dictionary<string, Control>();
         private readonly Dictionary<string, NavPillButton> _navButtons = new Dictionary<string, NavPillButton>();
@@ -76,6 +90,8 @@ namespace Net32.UI
 
             BuildLayout();
             InitializePanels();
+            BuildSearchIndex();
+            Theme.ApplyDarkThemeRecursive(this);
 
             if (!string.IsNullOrEmpty(initialProfilePath) && File.Exists(initialProfilePath))
             {
@@ -223,16 +239,95 @@ namespace Net32.UI
             _lblHeaderRole = new Label
             {
                 Text = FormatHeaderRole(),
-                Font = Theme.FontBodyBold,
+                Font = Theme.FontSmall,
                 ForeColor = Theme.AccentHover,
                 BackColor = Color.Transparent,
                 Dock = DockStyle.Right,
                 AutoSize = false,
-                Width = 560,
+                Width = 340,
                 TextAlign = ContentAlignment.MiddleRight,
                 RightToLeft = RightToLeft.Yes
             };
             _lblHeaderRole.MouseDown += dragWindow;
+
+            // Sleek Rounded Quick Search Box in Header
+            RoundedCard searchBox = new RoundedCard
+            {
+                BackColor = Color.FromArgb(19, 30, 54),
+                CardColor = Theme.BgInput,
+                BorderColor = Theme.Border,
+                CornerRadius = 9,
+                Size = new Size(260, 32),
+                Location = new Point(296, 7),
+                Padding = new Padding(8, 5, 8, 5),
+                RightToLeft = RightToLeft.Yes
+            };
+
+            _txtQuickSearch = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Theme.BgInput,
+                ForeColor = Theme.TextSecondary,
+                BorderStyle = BorderStyle.None,
+                Font = Theme.FontSmall,
+                RightToLeft = RightToLeft.Yes,
+                Text = "🔍 جستجوی سریع ابزارها..."
+            };
+            _txtQuickSearch.GotFocus += delegate
+            {
+                if (_searchPlaceholderActive)
+                {
+                    _searchPlaceholderActive = false;
+                    _txtQuickSearch.Text = "";
+                    _txtQuickSearch.ForeColor = Theme.TextPrimary;
+                }
+                searchBox.BorderColor = Theme.Accent;
+                searchBox.Invalidate();
+                UpdateSearchResults();
+            };
+            _txtQuickSearch.LostFocus += delegate
+            {
+                searchBox.BorderColor = Theme.Border;
+                searchBox.Invalidate();
+                if (string.IsNullOrWhiteSpace(_txtQuickSearch.Text))
+                {
+                    _searchPlaceholderActive = true;
+                    _txtQuickSearch.Text = "🔍 جستجوی سریع ابزارها...";
+                    _txtQuickSearch.ForeColor = Theme.TextSecondary;
+                }
+                if (_searchPopup != null && !_searchPopup.Focused)
+                {
+                    _searchPopup.Visible = false;
+                }
+            };
+            _txtQuickSearch.TextChanged += delegate
+            {
+                if (!_searchPlaceholderActive) UpdateSearchResults();
+            };
+            _txtQuickSearch.KeyDown += delegate(object s, KeyEventArgs ke)
+            {
+                if (ke.KeyCode == Keys.Escape)
+                {
+                    if (_searchPopup != null) _searchPopup.Visible = false;
+                    ke.SuppressKeyPress = true;
+                }
+                else if (ke.KeyCode == Keys.Down && _searchPopup != null && _searchPopup.Visible && _searchPopup.Items.Count > 0)
+                {
+                    _searchPopup.SelectedIndex = Math.Min(_searchPopup.Items.Count - 1, _searchPopup.SelectedIndex + 1);
+                    ke.SuppressKeyPress = true;
+                }
+                else if (ke.KeyCode == Keys.Up && _searchPopup != null && _searchPopup.Visible && _searchPopup.Items.Count > 0)
+                {
+                    _searchPopup.SelectedIndex = Math.Max(0, _searchPopup.SelectedIndex - 1);
+                    ke.SuppressKeyPress = true;
+                }
+                else if (ke.KeyCode == Keys.Enter && _searchPopup != null && _searchPopup.Visible && _searchPopup.SelectedItem is SearchEntry)
+                {
+                    ExecuteSearchEntry((SearchEntry)_searchPopup.SelectedItem);
+                    ke.SuppressKeyPress = true;
+                }
+            };
+            searchBox.Controls.Add(_txtQuickSearch);
 
             Label lblAdminBadge = new Label
             {
@@ -241,14 +336,52 @@ namespace Net32.UI
                 ForeColor = Theme.Success,
                 BackColor = Color.Transparent,
                 Dock = DockStyle.Left,
-                Width = 160,
+                Width = 152,
                 TextAlign = ContentAlignment.MiddleLeft
             };
             lblAdminBadge.MouseDown += dragWindow;
 
+            topBar.Controls.Add(searchBox);
             topBar.Controls.Add(_lblHeaderRole);
             topBar.Controls.Add(lblAdminBadge);
             topBar.Controls.Add(winCtrlPanel);
+
+            // Floating Dark Quick-Search Results Popup
+            _searchPopup = new ListBox
+            {
+                Visible = false,
+                BackColor = Theme.BgSidebar,
+                ForeColor = Theme.TextPrimary,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = Theme.FontSmall,
+                RightToLeft = RightToLeft.Yes,
+                DrawMode = DrawMode.OwnerDrawFixed,
+                ItemHeight = 30,
+                Width = 340,
+                Height = 220
+            };
+            _searchPopup.DrawItem += delegate(object s, DrawItemEventArgs de)
+            {
+                if (de.Index < 0) return;
+                bool sel = (de.State & DrawItemState.Selected) == DrawItemState.Selected;
+                using (SolidBrush bg = new SolidBrush(sel ? Theme.Accent : Theme.BgSidebar))
+                {
+                    de.Graphics.FillRectangle(bg, de.Bounds);
+                }
+                string txt = _searchPopup.Items[de.Index].ToString();
+                Rectangle r = new Rectangle(de.Bounds.X + 8, de.Bounds.Y, de.Bounds.Width - 16, de.Bounds.Height);
+                TextRenderer.DrawText(de.Graphics, txt, Theme.FontSmall, r, sel ? Color.White : Theme.TextPrimary,
+                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.RightToLeft | TextFormatFlags.EndEllipsis);
+            };
+            _searchPopup.MouseClick += delegate
+            {
+                if (_searchPopup.SelectedItem is SearchEntry)
+                {
+                    ExecuteSearchEntry((SearchEntry)_searchPopup.SelectedItem);
+                }
+            };
+            this.Controls.Add(_searchPopup);
+            _searchPopup.BringToFront();
 
             // Bottom Status Bar
             Panel statusBar = new Panel();
@@ -356,7 +489,10 @@ namespace Net32.UI
 
         private void InitializePanels()
         {
-            _dashboardPanel = new DashboardPanel(_config, NavigateTo, OpenNetworkAssistant);
+            _dashboardPanel = new DashboardPanel(_config, NavigateTo, OpenNetworkAssistant, delegate
+            {
+                _lblHeaderRole.Text = FormatHeaderRole();
+            });
             _checklistPanel = new ChecklistPanel(_config);
             _peerPanel = new PeerConnectPanel(_config, _peerService);
             _ipPanel = new IpAndIcsPanel();
@@ -448,6 +584,91 @@ namespace Net32.UI
             {
                 _checklistPanel.EnsureLoaded();
                 _servicesPanel.RefreshServicesAsync();
+            }
+        }
+
+        private void BuildSearchIndex()
+        {
+            _searchIndex.Clear();
+            AddSearch("🚀 بهینه‌ساز پیش‌فرض و مشاور هوشمند", "بهینه ساز سرعت پینگ optimizer home داشبورد شروع مشاور", "dashboard", "default", false);
+            AddSearch("📶 شبکه روی یک مودم / روتر وای‌فای (تک SSID)", "مودم وای فای ssid wifi router خانگی اینترنت فایل همزمان", "dashboard", "same_wifi", false);
+            AddSearch("🔗 ارتباط، شناسایی خودکار و ارسال فایل", "ارتباط پینگ ارسال فایل peer connect ping", "peer", null, false);
+            AddSearch("🗺 طراحی توپولوژی چندسیستمی و ساخت EXE", "توپولوژی چندسیستمی exe کلاینت سرور سوئیچ کابل rj45 json", "topology", null, false);
+            AddSearch("📁 اشتراک‌گذاری پوشه، رمز اختصاصی و درایو شبکه", "اشتراک پوشه فایل درایو رمز guest net32share smb ntfs", "share", null, false);
+            AddSearch("🌐 تنظیم آی‌پی، وایرلس، هات‌اسپات و ICS", "آی پی ip dhcp استاتیک هات اسپات hotspot وایرلس ics اشتراک اینترنت", "ipics", null, false);
+            AddSearch("✔ چک‌لیست عیب‌یابی خودکار شبکه", "چک لیست عیب یابی فایروال workgroup پروفایل private", "checklist", null, false);
+            AddSearch("⚙ مدیریت ۱۴ سرویس حیاتی شبکه ویندوز", "سرویس ویندوز services lanmanserver fdrespub wlansvc", "services", null, false);
+            AddSearch("⌨ ترمینال زنده شبکه (ping / ipconfig / netsh)", "ترمینال terminal cmd پینگ ipconfig netsh nbtstat", "terminal", null, false);
+            AddSearch("🚀 بهینه‌ساز سرعت، تست DNS، اسکنر و ریست شبکه", "بهینه ساز dns اسکنر پورت ریست بکاپ backup flushdns winsock", "repair", null, false);
+            AddSearch("📡 مدیریت و عیب‌یابی روتر میکروتیک (API)", "میکروتیک mikrotik routeros api dhcp leases 8728", "mikrotik", null, false);
+            AddSearch("📘 راهنما و بروزرسانی خودکار از گیت‌هاب", "راهنما آپدیت بروزرسانی گیت هاب github update help", "help", null, false);
+            AddSearch("🧠 باز کردن دستیار هوشمند قدم‌به‌قدم", "دستیار ویزارد wizard assistant", null, null, true);
+        }
+
+        private void AddSearch(string title, string keywords, string targetKey, string goalKey, bool isAssistant)
+        {
+            _searchIndex.Add(new SearchEntry
+            {
+                Title = title,
+                Keywords = (title + " " + keywords).ToLowerInvariant(),
+                TargetKey = targetKey,
+                GoalKey = goalKey,
+                IsAssistant = isAssistant
+            });
+        }
+
+        private void UpdateSearchResults()
+        {
+            if (_searchPopup == null || _txtQuickSearch == null) return;
+            string q = (_txtQuickSearch.Text ?? "").Trim().ToLowerInvariant();
+            _searchPopup.Items.Clear();
+
+            foreach (SearchEntry item in _searchIndex)
+            {
+                if (string.IsNullOrEmpty(q) || item.Keywords.Contains(q))
+                {
+                    _searchPopup.Items.Add(item);
+                }
+            }
+
+            if (_searchPopup.Items.Count > 0)
+            {
+                _searchPopup.SelectedIndex = 0;
+                Point loc = this.PointToClient(_txtQuickSearch.Parent.PointToScreen(new Point(0, _txtQuickSearch.Parent.Height + 2)));
+                _searchPopup.Location = new Point(Math.Max(10, loc.X - 60), loc.Y);
+                _searchPopup.Height = Math.Min(250, _searchPopup.Items.Count * 30 + 6);
+                _searchPopup.Visible = true;
+                _searchPopup.BringToFront();
+            }
+            else
+            {
+                _searchPopup.Visible = false;
+            }
+        }
+
+        private void ExecuteSearchEntry(SearchEntry entry)
+        {
+            if (_searchPopup != null) _searchPopup.Visible = false;
+            if (_txtQuickSearch != null)
+            {
+                _searchPlaceholderActive = true;
+                _txtQuickSearch.Text = "🔍 جستجوی سریع ابزارها...";
+                _txtQuickSearch.ForeColor = Theme.TextSecondary;
+            }
+            this.ActiveControl = null;
+
+            if (entry.IsAssistant)
+            {
+                OpenNetworkAssistant();
+                return;
+            }
+            if (!string.IsNullOrEmpty(entry.TargetKey))
+            {
+                NavigateTo(entry.TargetKey);
+            }
+            if (!string.IsNullOrEmpty(entry.GoalKey) && _dashboardPanel != null)
+            {
+                _dashboardPanel.SelectGoalPreset(entry.GoalKey);
             }
         }
 

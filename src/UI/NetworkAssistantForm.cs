@@ -73,6 +73,7 @@ namespace Net32.UI
 
             BuildShell();
             ShowStep(1);
+            Theme.ApplyDarkThemeRecursive(this);
         }
 
         private void BuildShell()
@@ -222,9 +223,14 @@ namespace Net32.UI
                 Theme.Purple);
 
             AddGoalCard(stack, ScenarioType.FileSharingOnly,
-                "📁 اشتراک‌گذاری فایل بین ویندوزها (از جمله ویندوز 7 و 10/11)",
-                "پروفایل Private، SMBv2، Guest Auth، رفع باگ ویندوز 11 24H2 و سرویس‌های شبکه را خودکار تنظیم می‌کند.",
+                "📁 فقط اشتراک‌گذاری فایل در شبکه محلی",
+                "پروفایل Private، SMBv2، رمز اختصاصی اشتراک، رفع باگ ویندوز 11 و سرویس‌های شبکه را خودکار تنظیم می‌کند.",
                 Theme.Accent);
+
+            AddGoalCard(stack, ScenarioType.SameWifiRouter,
+                "📶 شبکه روی یک مودم / روتر وای‌فای مشترک (اینترنت + اشتراک فایل روی یک SSID)",
+                "همه سیستم‌ها به یک وای‌فای/مودم وصل هستند؛ هم اینترنت دارند و هم فایل شیر می‌کنند (DHCP، Private، SMB و چک AP Isolation).",
+                Theme.Teal);
 
             // 5th Unified Card: Multi-PC Topology Planner / Profile Import
             Panel topoWrap = new Panel { Dock = DockStyle.Top, Height = 82, Padding = new Padding(0, 0, 0, 10) };
@@ -323,6 +329,11 @@ namespace Net32.UI
                     _topology = ConnectionTopology.LanToLan;
                     _ipMode = IpModePreference.StaticRange;
                 }
+                else if (type == ScenarioType.SameWifiRouter)
+                {
+                    _topology = ConnectionTopology.SameWifiRouter;
+                    _ipMode = IpModePreference.AutoDhcp;
+                }
                 ShowStep(2);
             };
 
@@ -340,10 +351,10 @@ namespace Net32.UI
         {
             Panel scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
 
-            // 1. Connection Topology (3 sleek buttons)
+            // 1. Connection Topology (4 sleek buttons including Single-SSID Wi-Fi Modem!)
             Panel topoCard = Theme.CreateCard(12);
             topoCard.Dock = DockStyle.Top;
-            topoCard.Height = 92;
+            topoCard.Height = 128;
 
             Label lblTopo = new Label
             {
@@ -361,23 +372,28 @@ namespace Net32.UI
                 Dock = DockStyle.Fill,
                 FlowDirection = FlowDirection.RightToLeft,
                 BackColor = Color.Transparent,
+                WrapContents = true,
                 Padding = new Padding(0, 6, 0, 0)
             };
 
+            Button bModem = MakeChoicePill("📡 یک مودم وای‌فای (تک SSID)", _topology == ConnectionTopology.SameWifiRouter);
             Button bLan = MakeChoicePill("🔌 لن به لن (LAN + LAN)", _topology == ConnectionTopology.LanToLan);
             Button bMix = MakeChoicePill("🔌📶 لن و وایرلس (LAN + Wi-Fi)", _topology == ConnectionTopology.LanAndWifi);
             Button bWifi = MakeChoicePill("📶 وایرلس به وایرلس (Wi-Fi + Wi-Fi)", _topology == ConnectionTopology.WifiToWifi);
 
             Action refreshTopo = delegate
             {
+                StylePill(bModem, _topology == ConnectionTopology.SameWifiRouter);
                 StylePill(bLan, _topology == ConnectionTopology.LanToLan);
                 StylePill(bMix, _topology == ConnectionTopology.LanAndWifi);
                 StylePill(bWifi, _topology == ConnectionTopology.WifiToWifi);
             };
+            bModem.Click += delegate { _topology = ConnectionTopology.SameWifiRouter; refreshTopo(); };
             bLan.Click += delegate { _topology = ConnectionTopology.LanToLan; refreshTopo(); };
             bMix.Click += delegate { _topology = ConnectionTopology.LanAndWifi; refreshTopo(); };
             bWifi.Click += delegate { _topology = ConnectionTopology.WifiToWifi; refreshTopo(); };
 
+            topoBtns.Controls.Add(bModem);
             topoBtns.Controls.Add(bLan);
             topoBtns.Controls.Add(bMix);
             topoBtns.Controls.Add(bWifi);
@@ -769,7 +785,7 @@ namespace Net32.UI
                         {
                             if (DiagnosticsService.EnsureServiceRunning(s)) svcOk++;
                         }
-                        if (_topology == ConnectionTopology.LanAndWifi || _topology == ConnectionTopology.WifiToWifi)
+                        if (_topology == ConnectionTopology.LanAndWifi || _topology == ConnectionTopology.WifiToWifi || _topology == ConnectionTopology.SameWifiRouter)
                             DiagnosticsService.EnsureServiceRunning("WlanSvc");
                         if (_goalScenario == ScenarioType.Server)
                             DiagnosticsService.EnsureServiceRunning("SharedAccess");

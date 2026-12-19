@@ -12,14 +12,16 @@ namespace Net32.Models
         Client = 2,
         FileSharingOnly = 3,
         DirectCable = 4,
-        DiagnosticsOnly = 5
+        DiagnosticsOnly = 5,
+        SameWifiRouter = 6
     }
 
     public enum ConnectionTopology
     {
         LanToLan = 0,
         LanAndWifi = 1,
-        WifiToWifi = 2
+        WifiToWifi = 2,
+        SameWifiRouter = 3
     }
 
     public enum IpModePreference
@@ -123,6 +125,8 @@ namespace Net32.Models
                     return "اتصال مستقیم دو سیستم با کابل لن";
                 case ScenarioType.DiagnosticsOnly:
                     return "عیب‌یابی و رفع مشکل شبکه (ویندوز 7 تا 11)";
+                case ScenarioType.SameWifiRouter:
+                    return "شبکه روی یک مودم / روتر وای‌فای (اینترنت + فایل روی یک SSID)";
                 default:
                     return "انتخاب نشده";
             }
@@ -138,6 +142,8 @@ namespace Net32.Models
                     return "ترکیب لن و وایرلس (LAN + Wi-Fi)";
                 case ConnectionTopology.WifiToWifi:
                     return "ترکیب وایرلس و وایرلس (Wi-Fi + Wi-Fi)";
+                case ConnectionTopology.SameWifiRouter:
+                    return "یک مودم / روتر وای‌فای مشترک (تک SSID)";
                 default:
                     return "ترکیب لن و وایرلس";
             }
