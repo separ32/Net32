@@ -315,6 +315,7 @@ namespace Net32.UI
             }
             else if (mainKey == "checks")
             {
+                _checklistPanel.EnsureLoaded();
                 _servicesPanel.RefreshServicesAsync();
             }
         }

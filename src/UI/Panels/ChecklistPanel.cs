@@ -19,6 +19,9 @@ namespace Net32.UI.Panels
         private Button _btnFixSelected;
         private Button _btnFixAll;
 
+        private bool _hasLoadedOnce;
+        private bool _isRunning;
+
         public ChecklistPanel(AppConfig config)
         {
             _config = config;
@@ -28,7 +31,21 @@ namespace Net32.UI.Panels
             this.RightToLeft = RightToLeft.Yes;
 
             BuildUI();
-            RunChecksAsync();
+            this.VisibleChanged += delegate(object s, EventArgs e)
+            {
+                if (this.Visible && !_hasLoadedOnce && !_isRunning)
+                {
+                    RunChecksAsync();
+                }
+            };
+        }
+
+        public void EnsureLoaded()
+        {
+            if (!_hasLoadedOnce && !_isRunning)
+            {
+                RunChecksAsync();
+            }
         }
 
         private void BuildUI()
@@ -127,18 +144,49 @@ namespace Net32.UI.Panels
 
         public void RunChecksAsync()
         {
+            if (_isRunning) return;
+            _isRunning = true;
             SetBusy(true, "در حال بررسی تنظیمات شبکه...");
+
             ThreadPool.QueueUserWorkItem(delegate
             {
-                List<CheckItem> results = DiagnosticsService.RunChecklist(_config);
-                if (!this.IsDisposed && this.IsHandleCreated)
+                List<CheckItem> results = null;
+                string err = null;
+                try
                 {
-                    this.BeginInvoke((MethodInvoker)delegate
+                    results = DiagnosticsService.RunChecklist(_config);
+                }
+                catch (Exception ex)
+                {
+                    err = ex.Message;
+                }
+
+                MethodInvoker applyUi = delegate
+                {
+                    _isRunning = false;
+                    _hasLoadedOnce = true;
+                    if (results != null)
                     {
                         _items = results;
                         BindGrid();
                         SetBusy(false, null);
-                    });
+                    }
+                    else
+                    {
+                        SetBusy(false, "خطا در بررسی تنظیمات: " + (err ?? "نامشخص"));
+                    }
+                };
+
+                if (!this.IsDisposed)
+                {
+                    if (this.IsHandleCreated)
+                    {
+                        this.BeginInvoke(applyUi);
+                    }
+                    else
+                    {
+                        _isRunning = false;
+                    }
                 }
             });
         }

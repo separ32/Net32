@@ -51,6 +51,9 @@ namespace Net32.UI.Panels
         private Button _btnRestartSelected;
         private Button _btnFixAll;
 
+        private bool _hasLoadedOnce;
+        private bool _isRunning;
+
         public ServicesManagerPanel()
         {
             this.Dock = DockStyle.Fill;
@@ -59,7 +62,13 @@ namespace Net32.UI.Panels
             this.RightToLeft = RightToLeft.Yes;
 
             BuildUI();
-            RefreshServicesAsync();
+            this.VisibleChanged += delegate(object s, EventArgs e)
+            {
+                if (this.Visible && !_hasLoadedOnce && !_isRunning)
+                {
+                    RefreshServicesAsync();
+                }
+            };
         }
 
         private void BuildUI()
@@ -127,6 +136,8 @@ namespace Net32.UI.Panels
 
         public void RefreshServicesAsync()
         {
+            if (_isRunning) return;
+            _isRunning = true;
             SetBusy(true, "در حال بررسی سرویس‌های ویندوز...");
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -160,20 +171,29 @@ namespace Net32.UI.Panels
                     rows.Add(new string[] { stText, def.Name, def.PersianTitle, def.Role });
                 }
 
-                if (!this.IsDisposed && this.IsHandleCreated)
+                if (!this.IsDisposed)
                 {
-                    this.BeginInvoke((MethodInvoker)delegate
+                    if (this.IsHandleCreated)
                     {
-                        _grid.Rows.Clear();
-                        foreach (string[] r in rows)
+                        this.BeginInvoke((MethodInvoker)delegate
                         {
-                            int idx = _grid.Rows.Add(r[0], r[1], r[2], r[3]);
-                            Color col = r[0].StartsWith("✔") ? Theme.Success : (r[0].StartsWith("✖") ? Theme.Danger : Theme.TextSecondary);
-                            _grid.Rows[idx].Cells[0].Style.ForeColor = col;
-                            _grid.Rows[idx].Cells[0].Style.Font = Theme.FontBodyBold;
-                        }
-                        SetBusy(false, string.Format("{0} سرویس فعال | {1} متوقف", running, stopped));
-                    });
+                            _isRunning = false;
+                            _hasLoadedOnce = true;
+                            _grid.Rows.Clear();
+                            foreach (string[] r in rows)
+                            {
+                                int idx = _grid.Rows.Add(r[0], r[1], r[2], r[3]);
+                                Color col = r[0].StartsWith("✔") ? Theme.Success : (r[0].StartsWith("✖") ? Theme.Danger : Theme.TextSecondary);
+                                _grid.Rows[idx].Cells[0].Style.ForeColor = col;
+                                _grid.Rows[idx].Cells[0].Style.Font = Theme.FontBodyBold;
+                            }
+                            SetBusy(false, string.Format("{0} سرویس فعال | {1} متوقف", running, stopped));
+                        });
+                    }
+                    else
+                    {
+                        _isRunning = false;
+                    }
                 }
             });
         }

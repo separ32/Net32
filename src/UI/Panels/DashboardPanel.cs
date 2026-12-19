@@ -39,7 +39,7 @@ namespace Net32.UI.Panels
             this.RightToLeft = RightToLeft.Yes;
 
             BuildUI();
-            RefreshSystemSummary();
+            this.HandleCreated += delegate(object s, EventArgs e) { RefreshSystemSummary(); };
         }
 
         private void BuildUI()
