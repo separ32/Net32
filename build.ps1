@@ -1,3 +1,6 @@
+param(
+    [string]$OutPath = ""
+)
 $ErrorActionPreference = "Stop"
 
 $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
@@ -8,12 +11,11 @@ if (-not (Test-Path $csc)) {
     throw ".NET Framework 4.x csc.exe not found."
 }
 
-$outDir = Join-Path $PSScriptRoot "dist"
+$outExe = if ([string]::IsNullOrWhiteSpace($OutPath)) { Join-Path (Join-Path $PSScriptRoot "dist") "Net32.exe" } else { $OutPath }
+$outDir = Split-Path -Parent $outExe
 if (-not (Test-Path $outDir)) {
-    New-Item -ItemType Directory -Path $outDir | Out-Null
+    New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 }
-
-$outExe = Join-Path $outDir "Net32.exe"
 $manifest = Join-Path $PSScriptRoot "app.manifest"
 $iconFile = Join-Path $PSScriptRoot "assets\net32.ico"
 $sources = Get-ChildItem -Path (Join-Path $PSScriptRoot "src") -Filter "*.cs" -Recurse | ForEach-Object { $_.FullName }

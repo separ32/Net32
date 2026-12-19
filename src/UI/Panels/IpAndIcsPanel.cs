@@ -356,9 +356,29 @@ namespace Net32.UI.Panels
             }
 
             if (_cbTargetAdapter.Items.Count > 0) _cbTargetAdapter.SelectedIndex = 0;
-            if (_cbIcsInternet.Items.Count > 0) _cbIcsInternet.SelectedIndex = 0;
-            if (_cbIcsLan.Items.Count > 1) _cbIcsLan.SelectedIndex = 1;
-            else if (_cbIcsLan.Items.Count > 0) _cbIcsLan.SelectedIndex = 0;
+
+            // Smart auto-selection for ICS: Internet adapter = active adapter with Gateway (prefer Wi-Fi), LAN target = other adapter
+            int bestInetIdx = 0;
+            int bestLanIdx = adapters.Count > 1 ? 1 : 0;
+            for (int i = 0; i < adapters.Count; i++)
+            {
+                if (adapters[i].Status == "متصل" && !string.IsNullOrEmpty(adapters[i].Gateway))
+                {
+                    bestInetIdx = i;
+                    break;
+                }
+            }
+            for (int i = 0; i < adapters.Count; i++)
+            {
+                if (i != bestInetIdx && !adapters[i].IsWireless)
+                {
+                    bestLanIdx = i;
+                    break;
+                }
+            }
+
+            if (_cbIcsInternet.Items.Count > bestInetIdx) _cbIcsInternet.SelectedIndex = bestInetIdx;
+            if (_cbIcsLan.Items.Count > bestLanIdx) _cbIcsLan.SelectedIndex = bestLanIdx;
         }
 
         private void ApplyStaticIp()

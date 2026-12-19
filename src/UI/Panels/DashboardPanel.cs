@@ -180,12 +180,12 @@ namespace Net32.UI.Panels
                 Padding = new Padding(0, 6, 0, 0)
             };
 
-            flow.Controls.Add(CreateQuickActionButton("✔ چک‌لیست کامل (جزئیات)", Theme.Success, "checklist"));
-            flow.Controls.Add(CreateQuickActionButton("🔗 ارتباط با سیستم مقابل (پینگ/نت/فایل)", Theme.Accent, "peer"));
-            flow.Controls.Add(CreateQuickActionButton("🌐 آی‌پی، وایرلس و اشتراک اینترنت", Theme.Purple, "ipics"));
+            flow.Controls.Add(CreateQuickActionButton("🔗 ارتباط، ارسال فایل و تست پینگ/نت", Theme.Accent, "peer"));
             flow.Controls.Add(CreateQuickActionButton("📁 اشتراک‌گذاری سریع پوشه", Theme.Warning, "share"));
-            flow.Controls.Add(CreateQuickActionButton("🛠 تعمیر شبکه و بکاپ", Color.FromArgb(71, 85, 105), "repair"));
-            flow.Controls.Add(CreateQuickActionButton("📘 راهنما و بروزرسانی گیت‌هاب", Theme.Indigo, "help"));
+            flow.Controls.Add(CreateQuickActionButton("🌐 آی‌پی، وایرلس و هات‌اسپات (ICS)", Theme.Purple, "ipics"));
+            flow.Controls.Add(CreateQuickActionButton("✔ چک‌لیست و 14 سرویس ویندوز", Theme.Success, "checklist"));
+            flow.Controls.Add(CreateQuickActionButton("⌨ ترمینال زنده و ریست شبکه", Theme.Indigo, "terminal"));
+            flow.Controls.Add(CreateQuickActionButton("📘 راهنما و آپدیت گیت‌هاب", Color.FromArgb(71, 85, 105), "help"));
 
             actionsCard.Controls.Add(flow);
             actionsCard.Controls.Add(lblActHeader);
@@ -319,6 +319,17 @@ namespace Net32.UI.Panels
                         manualNotes.Add(item.Title + " (" + item.StatusDetail + ") ← " + item.HelpTip);
                     }
                 }
+
+                // Also auto-start essential services and refresh DNS/NetBIOS caches!
+                string[] essentialServices = new string[] { "LanmanServer", "LanmanWorkstation", "fdPHost", "FDResPub", "SSDPSRV", "upnphost", "lmhosts", "Dnscache", "Dhcp", "NlaSvc", "netprofm" };
+                int svcOk = 0;
+                foreach (string svc in essentialServices)
+                {
+                    if (DiagnosticsService.EnsureServiceRunning(svc)) svcOk++;
+                }
+                CommandRunner.Run("ipconfig", "/flushdns");
+                CommandRunner.Run("nbtstat", "-R");
+                sb.AppendLine(string.Format("✔ سرویس‌های شبکه بررسی/فعال شدند ({0} سرویس) و کش DNS/NetBIOS پاک‌سازی شد.", svcOk));
 
                 // Add topology-specific manual reminders ONLY when relevant
                 if (_config.Topology == ConnectionTopology.LanAndWifi || _config.Topology == ConnectionTopology.WifiToWifi)

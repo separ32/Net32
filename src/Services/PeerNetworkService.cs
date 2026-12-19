@@ -21,13 +21,18 @@ namespace Net32.Services
         private TcpListener _fileListener;
         private readonly object _peersLock = new object();
         private readonly Dictionary<string, PeerInfo> _discoveredPeers = new Dictionary<string, PeerInfo>();
+        private readonly Dictionary<string, DateTime> _lastAutoCheck = new Dictionary<string, DateTime>();
+
+        public bool AutoPairAndHealEnabled { get; set; }
 
         public event Action<PeerInfo> PeerDiscovered;
+        public event Action<PeerInfo, PeerDiagnosticResult, int> PeerAutoHealed;
         public event Action<string, string, long> FileReceived;
 
         public PeerNetworkService(AppConfig config)
         {
             _config = config;
+            AutoPairAndHealEnabled = true;
         }
 
         public void Start()
@@ -38,6 +43,10 @@ namespace Net32.Services
             Thread udpThread = new Thread(UdpDiscoveryLoop);
             udpThread.IsBackground = true;
             udpThread.Start();
+
+            Thread beaconThread = new Thread(AutoBeaconLoop);
+            beaconThread.IsBackground = true;
+            beaconThread.Start();
 
             Thread ctrlThread = new Thread(ControlServerLoop);
             ctrlThread.IsBackground = true;
@@ -95,17 +104,115 @@ namespace Net32.Services
         {
             try
             {
+                PeerInfo local = BuildLocalPeerInfo();
+                JavaScriptSerializer serializer = new JavaScriptSerializer();
+                byte[] beaconPayload = Encoding.UTF8.GetBytes("NET32_HELLO|" + serializer.Serialize(local));
+
                 using (UdpClient client = new UdpClient())
                 {
                     client.EnableBroadcast = true;
-                    byte[] payload = Encoding.UTF8.GetBytes("NET32_DISCOVER|" + Environment.MachineName + "|" + SystemInfoService.GetPrimaryLocalIp());
-                    client.Send(payload, payload.Length, new IPEndPoint(IPAddress.Broadcast, AppInfo.DiscoveryUdpPort));
+                    client.Send(beaconPayload, beaconPayload.Length, new IPEndPoint(IPAddress.Broadcast, AppInfo.DiscoveryUdpPort));
+
+                    // Also send directed subnet broadcasts for every active interface (crucial for LAN+Wi-Fi multi-homed PCs!)
+                    foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
+                    {
+                        if (ni.OperationalStatus != OperationalStatus.Up) continue;
+                        if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback ||
+                            ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
+
+                        foreach (UnicastIPAddressInformation ua in ni.GetIPProperties().UnicastAddresses)
+                        {
+                            if (ua.Address.AddressFamily == AddressFamily.InterNetwork && ua.IPv4Mask != null)
+                            {
+                                byte[] ipBytes = ua.Address.GetAddressBytes();
+                                byte[] maskBytes = ua.IPv4Mask.GetAddressBytes();
+                                byte[] bcast = new byte[4];
+                                for (int i = 0; i < 4; i++) bcast[i] = (byte)(ipBytes[i] | (~maskBytes[i]));
+                                try
+                                {
+                                    client.Send(beaconPayload, beaconPayload.Length, new IPEndPoint(new IPAddress(bcast), AppInfo.DiscoveryUdpPort));
+                                }
+                                catch
+                                {
+                                }
+                            }
+                        }
+                    }
                 }
             }
             catch (Exception ex)
             {
                 CommandRunner.Log("BroadcastDiscovery error: " + ex.Message);
             }
+        }
+
+        private void AutoBeaconLoop()
+        {
+            while (_running)
+            {
+                try
+                {
+                    if (AutoPairAndHealEnabled)
+                    {
+                        BroadcastDiscovery();
+                    }
+                }
+                catch
+                {
+                }
+                for (int i = 0; i < 40 && _running; i++)
+                {
+                    Thread.Sleep(100);
+                }
+            }
+        }
+
+        private void TriggerAutoDiagnoseAndHeal(PeerInfo peer)
+        {
+            if (!AutoPairAndHealEnabled || peer == null || string.IsNullOrEmpty(peer.IpAddress)) return;
+
+            lock (_peersLock)
+            {
+                DateTime last;
+                if (_lastAutoCheck.TryGetValue(peer.IpAddress, out last) && (DateTime.Now - last).TotalSeconds < 45)
+                    return;
+                _lastAutoCheck[peer.IpAddress] = DateTime.Now;
+            }
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    PeerDiagnosticResult diag = RunPeerDiagnostics(peer.IpAddress);
+                    int fixedCount = 0;
+                    bool hasProblem = !diag.PingSuccess || !diag.SmbPort445Open || !diag.WorkgroupMatched || diag.Win7To10CrossOs;
+
+                    if (hasProblem)
+                    {
+                        CommandRunner.EmitTerminalLine("🔧 [Auto-Heal] مشکل ارتباط با " + peer.MachineName + " (" + peer.IpAddress + ") شناسایی شد — شروع اصلاح خودکار...");
+                        List<CheckItem> items = DiagnosticsService.RunChecklist(_config);
+                        foreach (CheckItem item in items)
+                        {
+                            if (item.Status != CheckStatus.Ok && item.CanAutoFix)
+                            {
+                                string msg;
+                                if (DiagnosticsService.FixCheckItem(item.Id, _config.PreferredWorkgroup, out msg))
+                                    fixedCount++;
+                            }
+                        }
+                        if (fixedCount > 0)
+                        {
+                            diag = RunPeerDiagnostics(peer.IpAddress);
+                        }
+                    }
+
+                    Action<PeerInfo, PeerDiagnosticResult, int> handler = PeerAutoHealed;
+                    if (handler != null) handler(peer, diag, fixedCount);
+                }
+                catch
+                {
+                }
+            });
         }
 
         private void UdpDiscoveryLoop()
@@ -140,18 +247,28 @@ namespace Net32.Services
                         }
                         else if (msg.StartsWith("NET32_HELLO|"))
                         {
+                            List<string> localIps = SystemInfoService.GetAllLocalIpv4Addresses();
+                            if (localIps.Contains(remoteEp.Address.ToString())) continue;
+
                             string json = msg.Substring("NET32_HELLO|".Length);
                             PeerInfo peer = serializer.Deserialize<PeerInfo>(json);
                             if (peer != null)
                             {
                                 peer.IpAddress = remoteEp.Address.ToString();
                                 peer.LastSeen = DateTime.Now;
+                                bool isNew;
                                 lock (_peersLock)
                                 {
+                                    isNew = !_discoveredPeers.ContainsKey(peer.IpAddress);
                                     _discoveredPeers[peer.IpAddress] = peer;
                                 }
                                 Action<PeerInfo> handler = PeerDiscovered;
                                 if (handler != null) handler(peer);
+
+                                if (isNew && AutoPairAndHealEnabled)
+                                {
+                                    TriggerAutoDiagnoseAndHeal(peer);
+                                }
                             }
                         }
                     }

@@ -44,13 +44,27 @@ namespace Net32.UI.Panels
                     this.BeginInvoke((MethodInvoker)delegate { RefreshPeersGrid(); });
                 }
             };
+
+            _peerService.PeerAutoHealed += delegate(PeerInfo p, PeerDiagnosticResult diag, int fixedCount)
+            {
+                if (!this.IsDisposed && this.IsHandleCreated)
+                {
+                    this.BeginInvoke((MethodInvoker)delegate
+                    {
+                        RefreshPeersGrid();
+                        _lblTransferStatus.Text = fixedCount > 0
+                            ? string.Format("🔧 سیستم «{0}» خودکار پیدا شد و {1} مشکل ارتباطی اصلاح گردید!", p.MachineName, fixedCount)
+                            : string.Format("🟢 سیستم «{0}» ({1}) به صورت خودکار متصل و بررسی شد.", p.MachineName, p.IpAddress);
+                    });
+                }
+            };
         }
 
         private void BuildUI()
         {
             Panel helpBanner = Theme.CreateHelpBanner(
-                "ارتباط مستقیم با Net32 نصب‌شده روی سیستم مقابل",
-                "روی دکمه «اسکن شبکه» بزنید تا سیستم‌های دارای Net32 خودکار پیدا شوند (یا آی‌پی را دستی وارد کنید). سپس تست کامل پینگ، نت و فایل را اجرا کرده یا مستقیم فایل ارسال کنید.");
+                "جفت‌سازی و عیب‌یابی خودکار بین سیستم‌های دارای Net32",
+                "وقتی Net32 روی دو یا چند سیستم باز باشد، به صورت خودکار همدیگر را پیدا می‌کنند و در صورت وجود مشکل در پینگ، نت یا فایل، خودکار اقدام به رفع آن می‌کنند.");
 
             // Top Discovery & IP Row
             Panel topCard = Theme.CreateCard(12);
@@ -80,11 +94,28 @@ namespace Net32.UI.Panels
             _btnTestAll.Click += delegate(object s, EventArgs e) { RunFullPeerDiagnosticsAsync(); };
 
             Panel g2 = new Panel { Dock = DockStyle.Right, Width = 8 };
-            _btnScan = Theme.CreateButton("📡 اسکن خودکار شبکه", Theme.Purple, 155, 32);
+            CheckBox chkAutoPair = new CheckBox
+            {
+                Text = "جفت‌سازی و فیکس خودکار",
+                Checked = _peerService.AutoPairAndHealEnabled,
+                ForeColor = Theme.Success,
+                Font = Theme.FontBodyBold,
+                Dock = DockStyle.Right,
+                Width = 175,
+                CheckAlign = ContentAlignment.MiddleRight,
+                TextAlign = ContentAlignment.MiddleRight
+            };
+            chkAutoPair.CheckedChanged += delegate(object s, EventArgs e)
+            {
+                _peerService.AutoPairAndHealEnabled = chkAutoPair.Checked;
+            };
+
+            _btnScan = Theme.CreateButton("🔄 بروزرسانی", Color.FromArgb(71, 85, 105), 100, 32);
             _btnScan.Dock = DockStyle.Right;
             _btnScan.Click += delegate(object s, EventArgs e) { ScanPeers(); };
 
             ipBar.Controls.Add(_btnScan);
+            ipBar.Controls.Add(chkAutoPair);
             ipBar.Controls.Add(g2);
             ipBar.Controls.Add(_btnTestAll);
             ipBar.Controls.Add(g1);
@@ -214,6 +245,10 @@ namespace Net32.UI.Panels
             foreach (PeerInfo p in peers)
             {
                 _peersGrid.Rows.Add(p.MachineName, p.IpAddress, p.OsName, p.ScenarioName, p.Workgroup);
+            }
+            if (peers.Count > 0 && (string.IsNullOrWhiteSpace(_txtPeerIp.Text) || _txtPeerIp.Text.Trim() == "192.168.137.1"))
+            {
+                _txtPeerIp.Text = peers[0].IpAddress;
             }
         }
 

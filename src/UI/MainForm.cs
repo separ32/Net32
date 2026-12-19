@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Threading;
 using System.Windows.Forms;
 using Net32.Models;
 using Net32.Services;
@@ -25,6 +26,10 @@ namespace Net32.UI
         private readonly Dictionary<string, Button> _navButtons = new Dictionary<string, Button>();
 
         private DashboardPanel _dashboardPanel;
+        private TabGroupPanel _connectGroup;
+        private TabGroupPanel _checksGroup;
+        private TabGroupPanel _toolsGroup;
+
         private ChecklistPanel _checklistPanel;
         private PeerConnectPanel _peerPanel;
         private IpAndIcsPanel _ipPanel;
@@ -40,8 +45,8 @@ namespace Net32.UI
             _peerService = new PeerNetworkService(_config);
 
             this.Text = AppInfo.DisplayName + " v" + AppInfo.Version;
-            this.Size = new Size(1120, 740);
-            this.MinimumSize = new Size(960, 640);
+            this.Size = new Size(1080, 720);
+            this.MinimumSize = new Size(920, 620);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.BackColor = Theme.BgMain;
             this.ForeColor = Theme.TextPrimary;
@@ -52,7 +57,13 @@ namespace Net32.UI
             NavigateTo("dashboard");
 
             _peerService.FileReceived += OnPeerFileReceived;
+            _peerService.PeerAutoHealed += OnPeerAutoHealed;
             _peerService.Start();
+
+            if (_config.AutoCheckUpdates)
+            {
+                CheckUpdatesSilently();
+            }
 
             this.FormClosing += delegate(object s, FormClosingEventArgs e)
             {
@@ -62,37 +73,37 @@ namespace Net32.UI
 
         private void BuildLayout()
         {
-            // Right Sidebar
+            // Compact Sleek Right Sidebar (196px)
             _sidebar = new DoubleBufferedPanel();
             _sidebar.Dock = DockStyle.Right;
-            _sidebar.Width = 238;
+            _sidebar.Width = 196;
             _sidebar.BackColor = Theme.BgSidebar;
-            _sidebar.Padding = new Padding(10, 14, 10, 12);
+            _sidebar.Padding = new Padding(8, 12, 8, 10);
 
-            DoubleBufferedPanel brandBox = new DoubleBufferedPanel { Dock = DockStyle.Top, Height = 86, BackColor = Theme.BgSidebar };
+            DoubleBufferedPanel brandBox = new DoubleBufferedPanel { Dock = DockStyle.Top, Height = 72, BackColor = Theme.BgSidebar };
             brandBox.Paint += delegate(object s, PaintEventArgs e)
             {
-                IconGenerator.DrawBrandLogo(e.Graphics, new Rectangle(brandBox.Width - 54, 14, 46, 46));
+                IconGenerator.DrawBrandLogo(e.Graphics, new Rectangle(brandBox.Width - 46, 12, 40, 40));
             };
 
             Label lblBrand = new Label
             {
                 Text = "Net32",
-                Font = new Font("Tahoma", 16.5F, FontStyle.Bold),
+                Font = new Font("Tahoma", 14.5F, FontStyle.Bold),
                 ForeColor = Theme.AccentHover,
                 BackColor = Color.Transparent,
-                Location = new Point(10, 14),
-                Size = new Size(146, 30),
+                Location = new Point(6, 11),
+                Size = new Size(122, 26),
                 TextAlign = ContentAlignment.MiddleRight
             };
             Label lblBrandSub = new Label
             {
-                Text = "دستیار شبکه (Win 7 - 11)",
-                Font = Theme.FontSmall,
+                Text = "دستیار هوشمند شبکه",
+                Font = new Font("Tahoma", 7.8F),
                 ForeColor = Theme.TextSecondary,
                 BackColor = Color.Transparent,
-                Location = new Point(10, 44),
-                Size = new Size(146, 20),
+                Location = new Point(6, 36),
+                Size = new Size(122, 18),
                 TextAlign = ContentAlignment.MiddleRight
             };
             brandBox.Controls.Add(lblBrand);
@@ -100,18 +111,16 @@ namespace Net32.UI
 
             Panel navStack = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
 
-            AddNavButton(navStack, "help", "📘  راهنما و بروزرسانی");
-            AddNavButton(navStack, "terminal", "⌨  ترمینال زنده شبکه");
-            AddNavButton(navStack, "repair", "🛠  ریست شبکه و بکاپ");
-            AddNavButton(navStack, "services", "⚙  سرویس‌های ویندوز");
-            AddNavButton(navStack, "share", "📁  اشتراک‌گذاری پوشه");
-            AddNavButton(navStack, "ipics", "🌐  آی‌پی، وایرلس و ICS");
-            AddNavButton(navStack, "peer", "🔗  ارتباط با سیستم مقابل");
-            AddNavButton(navStack, "checklist", "✔  چک‌لیست و رفع مشکل");
-            AddNavButton(navStack, "dashboard", "🏠  داشبورد (حالت ساده)");
+            // Only 5 clean, compact tabs!
+            AddNavButton(navStack, "help", "📘  راهنما و آپدیت");
+            AddNavButton(navStack, "tools", "🛠  ابزارها و ترمینال");
+            AddNavButton(navStack, "checks", "✔  چک‌لیست و سرویس‌ها");
+            AddNavButton(navStack, "connect", "🔗  ارتباط، فایل و نت");
+            AddNavButton(navStack, "dashboard", "🏠  شروع و رفع خودکار");
 
-            Button btnWizard = Theme.CreateButton("⚙ ویزارد سناریو و تنظیمات", Theme.Purple, 214, 38);
+            Button btnWizard = Theme.CreateButton("⚙ تغییر سناریو", Theme.Purple, 178, 34);
             btnWizard.Dock = DockStyle.Bottom;
+            btnWizard.Font = Theme.FontSmall;
             btnWizard.Click += delegate(object s, EventArgs e) { OpenScenarioWizard(); };
 
             _sidebar.Controls.Add(navStack);
@@ -121,8 +130,8 @@ namespace Net32.UI
             // Top Gradient Header
             DoubleBufferedPanel topBar = new DoubleBufferedPanel();
             topBar.Dock = DockStyle.Top;
-            topBar.Height = 48;
-            topBar.Padding = new Padding(16, 0, 16, 0);
+            topBar.Height = 44;
+            topBar.Padding = new Padding(14, 0, 14, 0);
             topBar.Paint += delegate(object s, PaintEventArgs e)
             {
                 using (LinearGradientBrush grad = new LinearGradientBrush(
@@ -147,19 +156,19 @@ namespace Net32.UI
                 BackColor = Color.Transparent,
                 Dock = DockStyle.Right,
                 AutoSize = false,
-                Width = 600,
+                Width = 580,
                 TextAlign = ContentAlignment.MiddleRight,
                 RightToLeft = RightToLeft.Yes
             };
 
             Label lblAdminBadge = new Label
             {
-                Text = "🛡 Administrator  |  v" + AppInfo.Version,
+                Text = "🛡 Admin  |  v" + AppInfo.Version,
                 Font = Theme.FontSmall,
                 ForeColor = Theme.Success,
                 BackColor = Color.Transparent,
                 Dock = DockStyle.Left,
-                Width = 220,
+                Width = 180,
                 TextAlign = ContentAlignment.MiddleLeft
             };
 
@@ -169,13 +178,13 @@ namespace Net32.UI
             // Bottom Status Bar
             Panel statusBar = new Panel();
             statusBar.Dock = DockStyle.Bottom;
-            statusBar.Height = 28;
+            statusBar.Height = 26;
             statusBar.BackColor = Theme.BgSidebar;
             statusBar.Padding = new Padding(12, 0, 12, 0);
 
             _lblStatusBar = new Label
             {
-                Text = "آماده به کار | سرویس شناسایی خودکار Net32 (لن و وایرلس) روی پورت 43232-43234 فعال است.",
+                Text = "آماده به کار | سرویس شناسایی خودکار Net32 روی شبکه فعال است.",
                 Font = Theme.FontSmall,
                 ForeColor = Theme.TextSecondary,
                 Dock = DockStyle.Fill,
@@ -207,14 +216,14 @@ namespace Net32.UI
             Button btn = new Button();
             btn.Text = text;
             btn.Dock = DockStyle.Top;
-            btn.Height = 44;
+            btn.Height = 38;
             btn.FlatStyle = FlatStyle.Flat;
             btn.FlatAppearance.BorderSize = 0;
             btn.BackColor = Theme.BgSidebar;
             btn.ForeColor = Theme.TextPrimary;
-            btn.Font = Theme.FontBodyBold;
+            btn.Font = Theme.FontSmall;
             btn.TextAlign = ContentAlignment.MiddleRight;
-            btn.Padding = new Padding(0, 0, 12, 0);
+            btn.Padding = new Padding(0, 0, 10, 0);
             btn.RightToLeft = RightToLeft.Yes;
             btn.Cursor = Cursors.Hand;
             btn.Click += delegate(object s, EventArgs e) { NavigateTo(key); };
@@ -235,14 +244,26 @@ namespace Net32.UI
             _terminalPanel = new TerminalPanel();
             _helpPanel = new HelpAndUpdatePanel();
 
+            // Group 1: Connect, Share & Internet
+            _connectGroup = new TabGroupPanel();
+            _connectGroup.AddSubTab("peer", "🔗 ارتباط و ارسال فایل", _peerPanel);
+            _connectGroup.AddSubTab("share", "📁 اشتراک پوشه", _sharePanel);
+            _connectGroup.AddSubTab("ipics", "🌐 آی‌پی، وایرلس و ICS", _ipPanel);
+
+            // Group 2: Checklist & Windows Services
+            _checksGroup = new TabGroupPanel();
+            _checksGroup.AddSubTab("checklist", "✔ چک‌لیست عیب‌یابی", _checklistPanel);
+            _checksGroup.AddSubTab("services", "⚙ 14 سرویس شبکه ویندوز", _servicesPanel);
+
+            // Group 3: Live Terminal & Network Reset
+            _toolsGroup = new TabGroupPanel();
+            _toolsGroup.AddSubTab("terminal", "⌨ ترمینال زنده شبکه", _terminalPanel);
+            _toolsGroup.AddSubTab("repair", "🛠 ریست کامل و بکاپ", _repairPanel);
+
             _panels["dashboard"] = _dashboardPanel;
-            _panels["checklist"] = _checklistPanel;
-            _panels["peer"] = _peerPanel;
-            _panels["ipics"] = _ipPanel;
-            _panels["share"] = _sharePanel;
-            _panels["services"] = _servicesPanel;
-            _panels["repair"] = _repairPanel;
-            _panels["terminal"] = _terminalPanel;
+            _panels["connect"] = _connectGroup;
+            _panels["checks"] = _checksGroup;
+            _panels["tools"] = _toolsGroup;
             _panels["help"] = _helpPanel;
 
             foreach (Control c in _panels.Values)
@@ -254,23 +275,64 @@ namespace Net32.UI
 
         public void NavigateTo(string key)
         {
+            // Support direct deep-links from Dashboard quick buttons
+            string mainKey = key;
+            if (key == "peer" || key == "share" || key == "ipics")
+            {
+                mainKey = "connect";
+                _connectGroup.SelectSubTab(key);
+            }
+            else if (key == "checklist" || key == "services")
+            {
+                mainKey = "checks";
+                _checksGroup.SelectSubTab(key);
+            }
+            else if (key == "terminal" || key == "repair")
+            {
+                mainKey = "tools";
+                _toolsGroup.SelectSubTab(key);
+            }
+
             foreach (KeyValuePair<string, Control> kv in _panels)
             {
-                kv.Value.Visible = (kv.Key == key);
+                kv.Value.Visible = (kv.Key == mainKey);
             }
 
             foreach (KeyValuePair<string, Button> kv in _navButtons)
             {
-                bool active = (kv.Key == key);
+                bool active = (kv.Key == mainKey);
                 kv.Value.BackColor = active ? Theme.Accent : Theme.BgSidebar;
                 kv.Value.ForeColor = Color.White;
+                kv.Value.Font = active ? Theme.FontBodyBold : Theme.FontSmall;
             }
 
-            if (key == "dashboard") _dashboardPanel.RefreshSystemSummary();
-            else if (key == "ipics") _ipPanel.RefreshAdapters();
-            else if (key == "share") _sharePanel.RefreshShares();
-            else if (key == "services") _servicesPanel.RefreshServicesAsync();
-            else if (key == "peer") _peerPanel.ScanPeers();
+            if (mainKey == "dashboard") _dashboardPanel.RefreshSystemSummary();
+            else if (mainKey == "connect")
+            {
+                _peerPanel.ScanPeers();
+                _ipPanel.RefreshAdapters();
+                _sharePanel.RefreshShares();
+            }
+            else if (mainKey == "checks")
+            {
+                _servicesPanel.RefreshServicesAsync();
+            }
+        }
+
+        private void CheckUpdatesSilently()
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                UpdateInfo info = UpdateService.CheckForUpdates();
+                if (info != null && info.UpdateAvailable && !this.IsDisposed && this.IsHandleCreated)
+                {
+                    this.BeginInvoke((MethodInvoker)delegate
+                    {
+                        _lblStatusBar.Text = string.Format("🎉 نسخه جدید Net32 v{0} در گیت‌هاب موجود است! از بخش «راهنما و آپدیت» بروزرسانی کنید.", info.LatestVersion);
+                        _lblStatusBar.ForeColor = Theme.Success;
+                    });
+                }
+            });
         }
 
         private void OpenScenarioWizard()
@@ -293,6 +355,29 @@ namespace Net32.UI
                     _checklistPanel.RunChecksAsync();
                 }
             }
+        }
+
+        private void OnPeerAutoHealed(PeerInfo peer, PeerDiagnosticResult diag, int fixedCount)
+        {
+            if (this.IsDisposed || !this.IsHandleCreated) return;
+            this.BeginInvoke((MethodInvoker)delegate
+            {
+                if (fixedCount > 0)
+                {
+                    _lblStatusBar.Text = string.Format("🔧 سیستم «{0}» ({1}) خودکار پیدا شد و {2} مشکل شبکه به صورت خودکار فیکس شد!", peer.MachineName, peer.IpAddress, fixedCount);
+                    _lblStatusBar.ForeColor = Theme.Success;
+                }
+                else if (diag != null && diag.PingSuccess && diag.SmbPort445Open)
+                {
+                    _lblStatusBar.Text = string.Format("🟢 متصل و هماهنگ با «{0}» ({1}) — پینگ {2}ms | اشتراک فایل آماده ✔", peer.MachineName, peer.IpAddress, diag.PingMs);
+                    _lblStatusBar.ForeColor = Theme.Success;
+                }
+                else
+                {
+                    _lblStatusBar.Text = string.Format("🔗 سیستم «{0}» ({1}) به صورت خودکار شناسایی شد.", peer.MachineName, peer.IpAddress);
+                    _lblStatusBar.ForeColor = Theme.AccentHover;
+                }
+            });
         }
 
         private void OnPeerFileReceived(string senderName, string filePath, long bytes)
