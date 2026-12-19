@@ -95,22 +95,8 @@ namespace Net32.Services
 
         public static string GetCurrentLoginHint()
         {
-            try
-            {
-                // Try reading Microsoft Account email if signed in with MSA
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\IdentityCRL\UserExtendedProperties"))
-                {
-                    if (key != null)
-                    {
-                        string[] names = key.GetSubKeyNames();
-                        if (names != null && names.Length > 0 && names[0].Contains("@"))
-                        {
-                            return "MicrosoftAccount\\" + names[0];
-                        }
-                    }
-                }
-            }
-            catch { }
+            // Always prefer the actual active Windows account (MACHINE\UserName) so local passwords work directly
+            // without mistakenly picking a cached Microsoft Store / Edge email from IdentityCRL!
             return Environment.MachineName + "\\" + Environment.UserName;
         }
 
