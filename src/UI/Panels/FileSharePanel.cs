@@ -125,6 +125,11 @@ namespace Net32.UI.Panels
             {
                 string msg;
                 bool ok = ShareService.CreateShare(_txtFolder.Text.Trim(), _txtShareName.Text.Trim(), _chkAllowWrite.Checked, out msg);
+                if (ok && _peerService != null)
+                {
+                    // Immediately broadcast updated share list to all peers on the LAN!
+                    System.Threading.ThreadPool.QueueUserWorkItem(delegate { _peerService.BroadcastDiscovery(); });
+                }
                 MessageBox.Show(msg, ok ? "موفق" : "خطا", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Error);
                 RefreshShares();
             };
@@ -274,7 +279,7 @@ namespace Net32.UI.Panels
             };
 
             Button btnRefreshRemoteShares = Theme.CreateButton("🔄", Color.FromArgb(71, 85, 105), 34, 28);
-            btnRefreshRemoteShares.Click += delegate { PopulateRemoteSharesDropdown(); };
+            btnRefreshRemoteShares.Click += delegate { RefreshRemoteSharesLiveAsync(); };
 
             _txtMapUser = Theme.CreateInput("", 130); _txtMapUser.RightToLeft = RightToLeft.No;
             _txtMapPass = Theme.CreateInput("", 120); _txtMapPass.RightToLeft = RightToLeft.No; _txtMapPass.UseSystemPasswordChar = true;
@@ -517,6 +522,61 @@ namespace Net32.UI.Panels
             }
 
             PopulateRemoteSharesDropdown();
+        }
+
+        private void RefreshRemoteSharesLiveAsync()
+        {
+            if (_peerService == null) return;
+            Cursor.Current = Cursors.WaitCursor;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                List<string> ips = new List<string>();
+                foreach (PeerInfo p in _peerService.GetDiscoveredPeers())
+                {
+                    if (!string.IsNullOrEmpty(p.IpAddress) && !ips.Contains(p.IpAddress))
+                        ips.Add(p.IpAddress);
+                }
+                if (!string.IsNullOrEmpty(ShareService.LastConnectedHost) && !ips.Contains(ShareService.LastConnectedHost))
+                    ips.Add(ShareService.LastConnectedHost);
+
+                List<string> liveUncs = new List<string>();
+                foreach (string ip in ips)
+                {
+                    PeerInfo fresh = _peerService.QueryPeerInfo(ip, 2500);
+                    if (fresh != null && fresh.Shares != null)
+                    {
+                        foreach (string sh in fresh.Shares)
+                        {
+                            string unc = string.Format("\\\\{0}\\{1}", ip, sh);
+                            if (!liveUncs.Contains(unc)) liveUncs.Add(unc);
+                        }
+                    }
+                }
+                _peerService.BroadcastDiscovery();
+
+                if (!this.IsDisposed && this.IsHandleCreated)
+                {
+                    this.BeginInvoke((MethodInvoker)delegate
+                    {
+                        Cursor.Current = Cursors.Default;
+                        if (liveUncs.Count > 0)
+                        {
+                            string prev = _cbMapUnc.Text;
+                            _cbMapUnc.Items.Clear();
+                            foreach (string u in liveUncs) _cbMapUnc.Items.Add(u);
+                            if (!string.IsNullOrWhiteSpace(prev) && _cbMapUnc.Items.Contains(prev))
+                                _cbMapUnc.SelectedItem = prev;
+                            else
+                                _cbMapUnc.SelectedIndex = 0;
+                            _cbMapUnc.DroppedDown = true;
+                        }
+                        else
+                        {
+                            PopulateRemoteSharesDropdown();
+                        }
+                    });
+                }
+            });
         }
 
         private void PopulateRemoteSharesDropdown()
