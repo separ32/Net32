@@ -16,7 +16,7 @@ namespace Net32.UI.Panels
         private CheckBox _chkAllowWrite;
         private DataGridView _gridShares;
 
-        private TextBox _txtMapUnc;
+        private ComboBox _cbMapUnc;
         private ComboBox _cbDriveLetter;
         private TextBox _txtMapUser;
         private TextBox _txtMapPass;
@@ -32,6 +32,17 @@ namespace Net32.UI.Panels
 
             BuildUI();
             RefreshShares();
+
+            if (_peerService != null)
+            {
+                _peerService.PeerDiscovered += delegate
+                {
+                    if (!this.IsDisposed && this.IsHandleCreated)
+                    {
+                        this.BeginInvoke((MethodInvoker)delegate { PopulateRemoteSharesDropdown(); });
+                    }
+                };
+            }
         }
 
         private void BuildUI()
@@ -233,16 +244,29 @@ namespace Net32.UI.Panels
             for (char c = 'Z'; c >= 'M'; c--) _cbDriveLetter.Items.Add(c + ":");
             _cbDriveLetter.SelectedIndex = 0;
 
-            _txtMapUnc = Theme.CreateInput(@"\\192.168.137.1\SharedFiles", 240);
-            _txtMapUnc.RightToLeft = RightToLeft.No;
-            _txtMapUser = Theme.CreateInput("", 110); _txtMapUser.RightToLeft = RightToLeft.No;
-            _txtMapPass = Theme.CreateInput("", 110); _txtMapPass.RightToLeft = RightToLeft.No; _txtMapPass.UseSystemPasswordChar = true;
+            _cbMapUnc = new ComboBox
+            {
+                BackColor = Theme.BgInput,
+                ForeColor = Theme.TextPrimary,
+                FlatStyle = FlatStyle.Flat,
+                DropDownStyle = ComboBoxStyle.DropDown,
+                Font = Theme.FontMono,
+                Width = 285,
+                RightToLeft = RightToLeft.No
+            };
+
+            Button btnRefreshRemoteShares = Theme.CreateButton("🔄", Color.FromArgb(71, 85, 105), 34, 28);
+            btnRefreshRemoteShares.Click += delegate { PopulateRemoteSharesDropdown(); };
+
+            _txtMapUser = Theme.CreateInput("", 130); _txtMapUser.RightToLeft = RightToLeft.No;
+            _txtMapPass = Theme.CreateInput("", 120); _txtMapPass.RightToLeft = RightToLeft.No; _txtMapPass.UseSystemPasswordChar = true;
 
             mapRow1.Controls.Add(MakeLbl("درایو:"));
             mapRow1.Controls.Add(_cbDriveLetter);
-            mapRow1.Controls.Add(MakeLbl("آدرس شبکه:"));
-            mapRow1.Controls.Add(_txtMapUnc);
-            mapRow1.Controls.Add(MakeLbl("نام کاربری (اختیاری):"));
+            mapRow1.Controls.Add(MakeLbl("پوشه سیستم مقابل:"));
+            mapRow1.Controls.Add(_cbMapUnc);
+            mapRow1.Controls.Add(btnRefreshRemoteShares);
+            mapRow1.Controls.Add(MakeLbl("نام کاربری:"));
             mapRow1.Controls.Add(_txtMapUser);
 
             FlowLayoutPanel mapRow2 = new FlowLayoutPanel
@@ -256,7 +280,13 @@ namespace Net32.UI.Panels
             Button btnMap = Theme.CreateButton("🔗 اتصال به عنوان درایو شبکه", Theme.Accent, 200, 34);
             btnMap.Click += delegate(object s, EventArgs e)
             {
-                string unc = _txtMapUnc.Text.Trim();
+                string unc = ShareService.NormalizeUncPath(_cbMapUnc.Text);
+                if (string.IsNullOrEmpty(unc))
+                {
+                    MessageBox.Show("ابتدا یک پوشه اشتراکی از لیست انتخاب یا آدرس آن را وارد کنید (مثلاً \\\\192.168.1.15\\GAME).", "توجه", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                _cbMapUnc.Text = unc;
                 string user = _txtMapUser.Text.Trim();
                 string pass = _txtMapPass.Text;
 
@@ -275,8 +305,13 @@ namespace Net32.UI.Panels
             Button btnOpenDirect = Theme.CreateButton("📂 باز کردن مستقیم در Explorer", Theme.Success, 205, 34);
             btnOpenDirect.Click += delegate(object s, EventArgs e)
             {
-                string unc = _txtMapUnc.Text.Trim();
-                if (string.IsNullOrEmpty(unc)) return;
+                string unc = ShareService.NormalizeUncPath(_cbMapUnc.Text);
+                if (string.IsNullOrEmpty(unc))
+                {
+                    MessageBox.Show("ابتدا یک پوشه اشتراکی از لیست انتخاب یا آدرس آن را وارد کنید.", "توجه", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                _cbMapUnc.Text = unc;
                 string user = _txtMapUser.Text.Trim();
                 string pass = _txtMapPass.Text;
 
@@ -287,8 +322,8 @@ namespace Net32.UI.Panels
                     string rest = unc.Substring(2);
                     int slash = rest.IndexOf('\\');
                     string host = slash > 0 ? rest.Substring(0, slash) : rest;
+                    ShareService.ClearAllCachedCredentials(host);
                     ShareService.RememberPeerCredentials(host, user, pass);
-                    CommandRunner.Run("cmdkey", "/delete:" + host);
                     CommandRunner.Run("cmdkey", string.Format("/add:{0} /user:\"{1}\" /pass:\"{2}\"", host, user, pass));
                 }
                 ShareService.OpenUncInExplorer(unc);
@@ -297,7 +332,7 @@ namespace Net32.UI.Panels
             Button btnClearCreds = Theme.CreateButton("🧹 پاک‌سازی کش رمزها", Theme.Danger, 155, 34);
             btnClearCreds.Click += delegate
             {
-                string unc = _txtMapUnc.Text.Trim();
+                string unc = ShareService.NormalizeUncPath(_cbMapUnc.Text);
                 string host = "";
                 if (unc.StartsWith("\\\\"))
                 {
@@ -463,27 +498,50 @@ namespace Net32.UI.Panels
                 _gridShares.Rows.Add(s.Name, s.Path, string.Format("\\\\{0}\\{1}", ip, s.Name));
             }
 
-            // Auto-populate Map Network Drive host & first remote share from discovered peer or last Secure Connect!
+            PopulateRemoteSharesDropdown();
+        }
+
+        private void PopulateRemoteSharesDropdown()
+        {
+            string previous = _cbMapUnc.Text;
+            _cbMapUnc.Items.Clear();
+
+            if (_peerService != null)
+            {
+                foreach (PeerInfo p in _peerService.GetDiscoveredPeers())
+                {
+                    if (string.IsNullOrEmpty(p.IpAddress)) continue;
+                    if (p.Shares != null && p.Shares.Count > 0)
+                    {
+                        foreach (string sh in p.Shares)
+                        {
+                            string unc = string.Format("\\\\{0}\\{1}", p.IpAddress, sh);
+                            if (!_cbMapUnc.Items.Contains(unc)) _cbMapUnc.Items.Add(unc);
+                        }
+                    }
+                    else
+                    {
+                        string root = "\\\\" + p.IpAddress;
+                        if (!_cbMapUnc.Items.Contains(root)) _cbMapUnc.Items.Add(root);
+                    }
+                }
+            }
+
             if (!string.IsNullOrEmpty(ShareService.LastConnectedHost))
             {
-                if (string.IsNullOrWhiteSpace(_txtMapUnc.Text) || _txtMapUnc.Text.StartsWith(@"\\192.168.137.1"))
-                {
-                    _txtMapUnc.Text = @"\\" + ShareService.LastConnectedHost + @"\SharedFiles";
-                }
                 if (string.IsNullOrWhiteSpace(_txtMapUser.Text) && !string.IsNullOrEmpty(ShareService.LastConnectedUser))
                 {
                     _txtMapUser.Text = ShareService.LastConnectedUser;
                     _txtMapPass.Text = ShareService.LastConnectedPass ?? "";
                 }
             }
-            else if (_peerService != null && (string.IsNullOrWhiteSpace(_txtMapUnc.Text) || _txtMapUnc.Text.StartsWith(@"\\192.168.137.1")))
+
+            if (_cbMapUnc.Items.Count > 0)
             {
-                List<PeerInfo> peers = _peerService.GetDiscoveredPeers();
-                if (peers.Count > 0)
-                {
-                    string firstShare = (peers[0].Shares != null && peers[0].Shares.Count > 0) ? peers[0].Shares[0] : "SharedFiles";
-                    _txtMapUnc.Text = @"\\" + peers[0].IpAddress + @"\" + firstShare;
-                }
+                if (!string.IsNullOrWhiteSpace(previous) && _cbMapUnc.Items.Contains(previous))
+                    _cbMapUnc.SelectedItem = previous;
+                else if (string.IsNullOrWhiteSpace(previous) || previous.StartsWith(@"\\192.168.137.1"))
+                    _cbMapUnc.SelectedIndex = 0;
             }
         }
     }

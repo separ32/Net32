@@ -180,6 +180,15 @@ namespace Net32.Services
             return res.Success;
         }
 
+        public static string NormalizeUncPath(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            string s = raw.Trim().Trim('"').Replace('/', '\\');
+            while (s.StartsWith("\\\\\\")) s = s.Substring(1);
+            if (!s.StartsWith("\\\\")) s = "\\\\" + s.TrimStart('\\');
+            return s.TrimEnd('\\');
+        }
+
         public static bool MapNetworkDrive(string driveLetter, string uncPath, string username, string password, out string message)
         {
             message = "";
@@ -192,7 +201,7 @@ namespace Net32.Services
             EnsureLinkedConnectionsEnabled();
 
             string letter = driveLetter.Trim().TrimEnd(':') + ":";
-            string cleanUnc = uncPath.Trim().TrimEnd('\\');
+            string cleanUnc = NormalizeUncPath(uncPath);
             string host = ExtractHostFromUnc(cleanUnc);
 
             // Automatically reuse saved credentials from Secure Connect if fields are left blank!
