@@ -384,7 +384,8 @@ namespace Net32.UI.Panels
                 return;
             }
 
-            string suggestedUser = ip + "\\User";
+            // Always auto-detect exact remote Windows username (from cache OR live TCP query!)
+            string suggestedUser = "";
             foreach (PeerInfo p in _peerService.GetDiscoveredPeers())
             {
                 if (p.IpAddress == ip && !string.IsNullOrEmpty(p.WindowsUserHint))
@@ -393,11 +394,23 @@ namespace Net32.UI.Panels
                     break;
                 }
             }
+            if (string.IsNullOrEmpty(suggestedUser))
+            {
+                Cursor.Current = Cursors.WaitCursor;
+                PeerInfo live = _peerService.QueryPeerInfo(ip, 2500);
+                Cursor.Current = Cursors.Default;
+                if (live != null && !string.IsNullOrEmpty(live.WindowsUserHint))
+                {
+                    suggestedUser = live.WindowsUserHint;
+                }
+            }
+            bool autoDetected = !string.IsNullOrEmpty(suggestedUser);
+            if (!autoDetected) suggestedUser = ip + "\\User";
 
             using (Form dlg = new Form())
             {
                 dlg.Text = "اتصال امن با نام کاربری و رمز ویندوز مقابل";
-                dlg.Size = new Size(490, 310);
+                dlg.Size = new Size(510, 320);
                 dlg.StartPosition = FormStartPosition.CenterParent;
                 dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
                 dlg.MaximizeBox = false;
@@ -410,27 +423,29 @@ namespace Net32.UI.Panels
 
                 Label info = new Label
                 {
-                    Text = "اگر می‌خواهید بدون فعال‌کردن Guest (در حالت امن) به پوشه‌های " + ip + " وصل شوید:\n• نام کاربری ویندوز سیستم مقابل را تایید کنید (اگر اکانت مایکروسافت است: MicrosoftAccount\\ایمیل).\n• رمز عبور اصلی ویندوز مقابل را وارد کنید (پین ۴ رقمی در شبکه کار نمی‌کند).",
+                    Text = autoDetected
+                        ? ("✔ نام کاربری سیستم مقابل خودکار پیدا شد: " + suggestedUser + "\nفقط رمز عبور اصلی ویندوز مقابل (نه پین ۴ رقمی) را وارد کرده و Enter بزنید:")
+                        : ("نام کاربری سیستم مقابل را وارد کنید (اگر اکانت مایکروسافت است: MicrosoftAccount\\ایمیل)\nو رمز عبور اصلی ویندوز مقابل (نه پین ۴ رقمی) را بنویسید:"),
                     Font = Theme.FontSmall,
-                    ForeColor = Theme.AccentHover,
+                    ForeColor = autoDetected ? Theme.Success : Theme.AccentHover,
                     Dock = DockStyle.Top,
-                    Height = 68,
+                    Height = 62,
                     TextAlign = ContentAlignment.TopRight
                 };
 
-                Label lUser = new Label { Text = "نام کاربری سیستم مقابل:", Dock = DockStyle.Top, Height = 22, ForeColor = Theme.TextSecondary, TextAlign = ContentAlignment.MiddleRight };
-                TextBox tbUser = Theme.CreateInput(suggestedUser, 420);
+                Label lUser = new Label { Text = "نام کاربری سیستم مقابل (قابل ویرایش):", Dock = DockStyle.Top, Height = 24, ForeColor = Theme.TextSecondary, TextAlign = ContentAlignment.MiddleRight };
+                TextBox tbUser = Theme.CreateInput(suggestedUser, 440);
                 tbUser.Dock = DockStyle.Top;
                 tbUser.RightToLeft = RightToLeft.No;
 
                 Label lPass = new Label { Text = "رمز عبور اصلی ویندوز مقابل:", Dock = DockStyle.Top, Height = 26, ForeColor = Theme.TextSecondary, TextAlign = ContentAlignment.MiddleRight };
-                TextBox tbPass = Theme.CreateInput("", 420);
+                TextBox tbPass = Theme.CreateInput("", 440);
                 tbPass.Dock = DockStyle.Top;
                 tbPass.RightToLeft = RightToLeft.No;
                 tbPass.UseSystemPasswordChar = true;
 
                 Panel btnRow = new Panel { Dock = DockStyle.Bottom, Height = 44 };
-                Button btnOk = Theme.CreateButton("🔐 ذخیره و باز کردن پوشه‌ها", Theme.Success, 200, 36);
+                Button btnOk = Theme.CreateButton("🔐 ذخیره و باز کردن پوشه‌ها", Theme.Success, 210, 36);
                 btnOk.Dock = DockStyle.Left;
                 btnOk.Click += delegate
                 {
@@ -464,6 +479,14 @@ namespace Net32.UI.Panels
 
                 btnRow.Controls.Add(btnOk);
                 btnRow.Controls.Add(btnCancel);
+
+                dlg.AcceptButton = btnOk;
+                dlg.CancelButton = btnCancel;
+                dlg.Shown += delegate
+                {
+                    if (autoDetected) tbPass.Focus();
+                    else tbUser.Focus();
+                };
 
                 dlg.Controls.Add(btnRow);
                 dlg.Controls.Add(tbPass);

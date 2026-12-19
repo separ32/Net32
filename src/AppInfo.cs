@@ -7,8 +7,8 @@ using System.Reflection;
 [assembly: AssemblyCompany("separ32")]
 [assembly: AssemblyProduct("Net32")]
 [assembly: AssemblyCopyright("Copyright © 2026 separ32")]
-[assembly: AssemblyVersion("1.9.4.0")]
-[assembly: AssemblyFileVersion("1.9.4.0")]
+[assembly: AssemblyVersion("1.9.5.0")]
+[assembly: AssemblyFileVersion("1.9.5.0")]
 
 namespace Net32
 {
@@ -16,7 +16,7 @@ namespace Net32
     {
         public const string AppName = "Net32";
         public const string DisplayName = "Net32 | دستیار هوشمند شبکه محلی";
-        public const string Version = "1.9.4";
+        public const string Version = "1.9.5";
         public const string GitHubOwner = "separ32";
         public const string GitHubRepo = "Net32";
         public const string GitHubRepoUrl = "https://github.com/separ32/Net32";

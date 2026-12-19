@@ -246,7 +246,7 @@ namespace Net32.UI
             _checklistPanel = new ChecklistPanel(_config);
             _peerPanel = new PeerConnectPanel(_config, _peerService);
             _ipPanel = new IpAndIcsPanel();
-            _sharePanel = new FileSharePanel();
+            _sharePanel = new FileSharePanel(_peerService);
             _topologyPanel = new TopologyPlannerPanel(_config, _peerService, delegate
             {
                 _lblHeaderRole.Text = FormatHeaderRole();

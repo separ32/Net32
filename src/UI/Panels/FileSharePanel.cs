@@ -10,6 +10,7 @@ namespace Net32.UI.Panels
 {
     public class FileSharePanel : DoubleBufferedPanel
     {
+        private readonly PeerNetworkService _peerService;
         private TextBox _txtFolder;
         private TextBox _txtShareName;
         private CheckBox _chkAllowWrite;
@@ -20,8 +21,9 @@ namespace Net32.UI.Panels
         private TextBox _txtMapUser;
         private TextBox _txtMapPass;
 
-        public FileSharePanel()
+        public FileSharePanel(PeerNetworkService peerService)
         {
+            _peerService = peerService;
             this.Dock = DockStyle.Fill;
             this.BackColor = Theme.BgMain;
             this.Padding = new Padding(16);
@@ -254,12 +256,59 @@ namespace Net32.UI.Panels
             Button btnMap = Theme.CreateButton("🔗 اتصال به عنوان درایو شبکه", Theme.Accent, 200, 32);
             btnMap.Click += delegate(object s, EventArgs e)
             {
+                string unc = _txtMapUnc.Text.Trim();
+                string user = _txtMapUser.Text.Trim();
+                string pass = _txtMapPass.Text;
+
+                // Auto-detect remote username from peer Net32 and ask ONLY for password if needed!
+                if (string.IsNullOrEmpty(user) && _peerService != null && unc.StartsWith("\\\\"))
+                {
+                    string rest = unc.Substring(2);
+                    int slash = rest.IndexOf('\\');
+                    string host = slash > 0 ? rest.Substring(0, slash) : rest;
+
+                    bool alreadySaved = string.Equals(host, ShareService.LastConnectedHost, StringComparison.OrdinalIgnoreCase) &&
+                                        !string.IsNullOrEmpty(ShareService.LastConnectedUser);
+                    if (!alreadySaved)
+                    {
+                        string detectedUser = "";
+                        foreach (PeerInfo p in _peerService.GetDiscoveredPeers())
+                        {
+                            if (p.IpAddress == host && !string.IsNullOrEmpty(p.WindowsUserHint))
+                            {
+                                detectedUser = p.WindowsUserHint;
+                                break;
+                            }
+                        }
+                        if (string.IsNullOrEmpty(detectedUser))
+                        {
+                            Cursor.Current = Cursors.WaitCursor;
+                            PeerInfo live = _peerService.QueryPeerInfo(host, 2000);
+                            Cursor.Current = Cursors.Default;
+                            if (live != null && !string.IsNullOrEmpty(live.WindowsUserHint))
+                                detectedUser = live.WindowsUserHint;
+                        }
+
+                        if (!string.IsNullOrEmpty(detectedUser))
+                        {
+                            string enteredPass;
+                            if (PromptPasswordForDetectedUser(host, detectedUser, out enteredPass))
+                            {
+                                user = detectedUser;
+                                pass = enteredPass;
+                                _txtMapUser.Text = user;
+                                _txtMapPass.Text = pass;
+                            }
+                        }
+                    }
+                }
+
                 string msg;
                 bool ok = ShareService.MapNetworkDrive(
                     _cbDriveLetter.SelectedItem.ToString(),
-                    _txtMapUnc.Text.Trim(),
-                    _txtMapUser.Text.Trim(),
-                    _txtMapPass.Text,
+                    unc,
+                    user,
+                    pass,
                     out msg);
                 MessageBox.Show(msg, ok ? "موفق" : "خطا", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Error);
             };
@@ -286,6 +335,67 @@ namespace Net32.UI.Panels
             this.Controls.Add(createCard);
             this.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 10 });
             this.Controls.Add(helpBanner);
+        }
+
+        private bool PromptPasswordForDetectedUser(string host, string detectedUser, out string password)
+        {
+            password = "";
+            using (Form dlg = new Form())
+            {
+                dlg.Text = "ورود رمز عبور برای اتصال درایو شبکه";
+                dlg.Size = new Size(470, 225);
+                dlg.StartPosition = FormStartPosition.CenterParent;
+                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dlg.MaximizeBox = false;
+                dlg.MinimizeBox = false;
+                dlg.BackColor = Theme.BgMain;
+                dlg.ForeColor = Theme.TextPrimary;
+                dlg.Font = Theme.FontBody;
+                dlg.RightToLeft = RightToLeft.Yes;
+                dlg.Padding = new Padding(16);
+
+                Label lbl = new Label
+                {
+                    Text = string.Format("✔ نام کاربری سیستم {0} خودکار شناسایی شد:\n{1}\nفقط رمز عبور اصلی ویندوز مقابل (نه پین ۴ رقمی) را وارد کنید:", host, detectedUser),
+                    Font = Theme.FontSmall,
+                    ForeColor = Theme.Success,
+                    Dock = DockStyle.Top,
+                    Height = 64,
+                    TextAlign = ContentAlignment.TopRight
+                };
+
+                TextBox tbPass = Theme.CreateInput("", 420);
+                tbPass.Dock = DockStyle.Top;
+                tbPass.RightToLeft = RightToLeft.No;
+                tbPass.UseSystemPasswordChar = true;
+
+                Panel row = new Panel { Dock = DockStyle.Bottom, Height = 42 };
+                Button btnOk = Theme.CreateButton("اتصال درایو ✔", Theme.Success, 140, 34);
+                btnOk.Dock = DockStyle.Left;
+                btnOk.Click += delegate { dlg.DialogResult = DialogResult.OK; dlg.Close(); };
+
+                Button btnCancel = Theme.CreateButton("بدون رمز (ادامه)", Color.FromArgb(71, 85, 105), 130, 34);
+                btnCancel.Dock = DockStyle.Right;
+                btnCancel.Click += delegate { dlg.DialogResult = DialogResult.Cancel; dlg.Close(); };
+
+                row.Controls.Add(btnOk);
+                row.Controls.Add(btnCancel);
+
+                dlg.AcceptButton = btnOk;
+                dlg.CancelButton = btnCancel;
+                dlg.Shown += delegate { tbPass.Focus(); };
+
+                dlg.Controls.Add(row);
+                dlg.Controls.Add(tbPass);
+                dlg.Controls.Add(lbl);
+
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                {
+                    password = tbPass.Text;
+                    return true;
+                }
+                return false;
+            }
         }
 
         private Label MakeLbl(string text)
