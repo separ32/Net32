@@ -519,8 +519,13 @@ namespace Net32.Services
                 key.SetValue("AllowInsecureGuestAuth", 1, RegistryValueKind.DWord);
                 key.SetValue("RequireSecuritySignature", 0, RegistryValueKind.DWord);
             }
-            CommandRunner.EmitTerminalLine("✔ Registry: AllowInsecureGuestAuth=1 & RequireSecuritySignature=0 اعمال شد.");
-            message = "گزینه AllowInsecureGuestAuth فعال شد. اکنون ویندوز 10/11 می‌تواند به پوشه‌های اشتراکی ویندوز 7 متصل شود.";
+            if (!SystemInfoService.IsWindows7())
+            {
+                CommandRunner.Run("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"Set-SmbClientConfiguration -EnableInsecureGuestLogons $true -RequireSecuritySignature $false -Force\"");
+            }
+            CommandRunner.Run("net", "use * /delete /y");
+            CommandRunner.EmitTerminalLine("✔ AllowInsecureGuestAuth=1 & RequireSecuritySignature=0 به صورت زنده اعمال شد.");
+            message = "گزینه AllowInsecureGuestAuth و SMB Client به صورت زنده فعال شد (بدون نیاز به ریستارت).";
             return true;
         }
 
@@ -578,8 +583,12 @@ namespace Net32.Services
                 sk.SetValue("RequireSecuritySignature", 0, RegistryValueKind.DWord);
                 sk.SetValue("EnableSecuritySignature", 1, RegistryValueKind.DWord);
             }
-            CommandRunner.EmitTerminalLine("✔ Registry: SMB Signing (Win11 24H2 fix) روی LanmanWorkstation و LanmanServer تنظیم شد.");
-            message = "تنظیمات SMB Signing برای سازگاری ویندوز 11 24H2 با ویندوز 7 و 10 با موفقیت اعمال شد.";
+            if (!SystemInfoService.IsWindows7())
+            {
+                CommandRunner.Run("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"Set-SmbClientConfiguration -RequireSecuritySignature $false -Force; Set-SmbServerConfiguration -RequireSecuritySignature $false -Force\"");
+            }
+            CommandRunner.EmitTerminalLine("✔ SMB Signing (Win11 24H2/25H2 fix) روی Client و Server به صورت زنده اعمال شد.");
+            message = "تنظیمات SMB Signing برای سازگاری ویندوز 11 (24H2/25H2) با موفقیت و به صورت زنده اعمال شد.";
             return true;
         }
 
@@ -627,32 +636,57 @@ namespace Net32.Services
             return true;
         }
 
+        private static bool IsGuestAccountEnabled()
+        {
+            try
+            {
+                using (System.Management.ManagementObjectSearcher s = new System.Management.ManagementObjectSearcher(
+                    "SELECT Disabled FROM Win32_UserAccount WHERE LocalAccount = True AND SID LIKE '%-501'"))
+                {
+                    foreach (System.Management.ManagementObject obj in s.Get())
+                    {
+                        return !Convert.ToBoolean(obj["Disabled"]);
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return false;
+        }
+
         private static CheckItem CheckGuestShareFriendly()
         {
             CheckItem item = new CheckItem();
             item.Id = "guest_share";
             item.Category = "اشتراک فایل";
-            item.Title = "اشتراک‌گذاری بدون نیاز به رمز عبور (Password Protected Sharing Off)";
-            item.Description = "اجازه دسترسی سریع به پوشه‌های اشتراکی بدون خطای Access Denied در شبکه‌های خانگی.";
-            item.HelpTip = "بسیار کاربردی وقتی روی ویندوز 7 رمز ورود ندارید و می‌خواهید از ویندوز 10/11 به فایل‌ها دسترسی بگیرید.";
+            item.Title = "اشتراک‌گذاری بدون رمز عبور (فعال‌سازی واقعی Guest + رفع خطای Password)";
+            item.Description = "حساب Guest را فعال، محدودیت SeDenyNetworkLogonRight را حذف و اشتراک‌گذاری بدون رمز را در ویندوز 7 تا 11 باز می‌کند.";
+            item.HelpTip = "رفع قطعی پنجره Enter your credentials / The username or password is incorrect هنگام باز کردن \\\\IP روی ویندوز 11 (24H2/25H2)!";
 
             try
             {
+                bool guestActive = IsGuestAccountEnabled();
                 using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Lsa"))
                 {
                     int ea = key != null && key.GetValue("everyoneincludesanonymous") != null ? Convert.ToInt32(key.GetValue("everyoneincludesanonymous")) : 0;
                     int ra = key != null && key.GetValue("restrictanonymous") != null ? Convert.ToInt32(key.GetValue("restrictanonymous")) : 1;
                     int bp = key != null && key.GetValue("LimitBlankPasswordUse") != null ? Convert.ToInt32(key.GetValue("LimitBlankPasswordUse")) : 1;
 
-                    if (ea == 1 && ra == 0 && bp == 0)
+                    if (guestActive && ea == 1 && ra == 0 && bp == 0)
                     {
                         item.Status = CheckStatus.Ok;
-                        item.StatusDetail = "دسترسی اشتراکی بدون رمز (Guest-Friendly) فعال است.";
+                        item.StatusDetail = "حساب Guest فعال و دسترسی اشتراکی بدون رمز آماده است.";
+                    }
+                    else if (!guestActive)
+                    {
+                        item.Status = CheckStatus.Error;
+                        item.StatusDetail = "حساب Guest غیرفعال است! به همین دلیل ویندوز 11 هنگام باز کردن \\\\IP درخواست رمز عبور می‌دهد و خطای Password می‌دهد.";
                     }
                     else
                     {
                         item.Status = CheckStatus.Warning;
-                        item.StatusDetail = "اشتراک‌گذاری با رمز عبور محدود شده است (در صورت خطای Access Denied این گزینه را اصلاح کنید).";
+                        item.StatusDetail = "تنظیمات اشتراک بدون رمز کامل نیست (روی رفع مشکل بزنید).";
                     }
                 }
             }
@@ -666,17 +700,86 @@ namespace Net32.Services
 
         private static bool FixGuestShareFriendly(out string message)
         {
+            // 1. Enable built-in Guest account (SID -501, language-independent via WMI + net user)
+            try
+            {
+                string guestName = "Guest";
+                using (System.Management.ManagementObjectSearcher s = new System.Management.ManagementObjectSearcher(
+                    "SELECT Name FROM Win32_UserAccount WHERE LocalAccount = True AND SID LIKE '%-501'"))
+                {
+                    foreach (System.Management.ManagementObject obj in s.Get())
+                    {
+                        guestName = Convert.ToString(obj["Name"]);
+                        break;
+                    }
+                }
+                CommandRunner.Run("net", string.Format("user \"{0}\" /active:yes", guestName));
+                CommandRunner.Run("net", string.Format("user \"{0}\" \"\"", guestName));
+            }
+            catch { }
+
+            // 2. Remove Guest from SeDenyNetworkLogonRight via secedit (fixes Win11 "The username or password is incorrect"!)
+            try
+            {
+                string infPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "net32_sec_export.inf");
+                string newInfPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "net32_sec_apply.inf");
+                string dbPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "net32_sec.sdb");
+                if (System.IO.File.Exists(infPath)) System.IO.File.Delete(infPath);
+
+                CommandRunner.Run("secedit", string.Format("/export /cfg \"{0}\" /areas USER_RIGHTS", infPath), 15000);
+                if (System.IO.File.Exists(infPath))
+                {
+                    string[] lines = System.IO.File.ReadAllLines(infPath);
+                    for (int i = 0; i < lines.Length; i++)
+                    {
+                        if (lines[i].TrimStart().StartsWith("SeDenyNetworkLogonRight", StringComparison.OrdinalIgnoreCase))
+                        {
+                            int eq = lines[i].IndexOf('=');
+                            if (eq > 0)
+                            {
+                                string rhs = lines[i].Substring(eq + 1);
+                                string[] sids = rhs.Split(',');
+                                List<string> kept = new List<string>();
+                                foreach (string raw in sids)
+                                {
+                                    string t = raw.Trim();
+                                    if (string.IsNullOrEmpty(t)) continue;
+                                    if (t.Equals("Guest", StringComparison.OrdinalIgnoreCase) ||
+                                        t.Equals("*S-1-5-32-546", StringComparison.OrdinalIgnoreCase) ||
+                                        t.EndsWith("-501"))
+                                        continue;
+                                    kept.Add(t);
+                                }
+                                lines[i] = "SeDenyNetworkLogonRight = " + string.Join(",", kept.ToArray());
+                            }
+                        }
+                    }
+                    System.IO.File.WriteAllLines(newInfPath, lines, System.Text.Encoding.Unicode);
+                    CommandRunner.Run("secedit", string.Format("/configure /db \"{0}\" /cfg \"{1}\" /areas USER_RIGHTS /quiet", dbPath, newInfPath), 15000);
+                    try { System.IO.File.Delete(infPath); System.IO.File.Delete(newInfPath); System.IO.File.Delete(dbPath); } catch { }
+                }
+            }
+            catch { }
+
+            // 3. Apply LSA & LanmanServer guest-friendly keys
             using (RegistryKey key = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Control\Lsa"))
             {
                 key.SetValue("everyoneincludesanonymous", 1, RegistryValueKind.DWord);
                 key.SetValue("restrictanonymous", 0, RegistryValueKind.DWord);
                 key.SetValue("LimitBlankPasswordUse", 0, RegistryValueKind.DWord);
+                key.SetValue("forceguest", 0, RegistryValueKind.DWord);
             }
             using (RegistryKey srv = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters"))
             {
                 srv.SetValue("restrictnullsessaccess", 0, RegistryValueKind.DWord);
             }
-            message = "تنظیمات اشتراک‌گذاری بدون رمز عبور اعمال شد.";
+
+            // 4. Clear cached SMB sessions & reload LanmanServer so change takes effect immediately!
+            CommandRunner.Run("net", "use * /delete /y");
+            CommandRunner.Run("net", "stop LanmanServer /y");
+            EnsureServiceRunning("LanmanServer");
+
+            message = "اشتراک‌گذاری بدون رمز عبور کاملاً فعال شد (حساب Guest روشن، محدودیت SeDenyNetworkLogonRight حذف و سرویس Server ریستارت شد). این کار را روی سیستم مقابل هم انجام دهید.";
             return true;
         }
 

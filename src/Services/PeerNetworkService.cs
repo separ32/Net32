@@ -581,7 +581,16 @@ namespace Net32.Services
 
             if (res.SmbPort445Open)
             {
-                res.SmbMessage = "پورت اشتراک فایل (SMB 445) سیستم مقابل باز و در دسترس است.";
+                CommandResult viewTest = CommandRunner.Run("net", "view \\\\" + peerIp, 5000);
+                if (viewTest.Success)
+                {
+                    res.SmbMessage = "پورت اشتراک فایل (SMB 445) باز است و لیست پوشه‌های سیستم مقابل بدون خطای رمز قابل دسترسی است ✔";
+                }
+                else
+                {
+                    res.SmbMessage = "پورت 445 باز است اما ویندوز سیستم مقابل هنگام باز کردن پوشه‌ها درخواست نام کاربری/رمز عبور می‌دهد!";
+                    res.Recommendations.Add("برای رفع پنجره رمز عبور (The username or password is incorrect): روی سیستم مقابل (میزبان پوشه‌ها) در تب «چک‌لیست» گزینه «اشتراک‌گذاری بدون رمز عبور (فعال‌سازی واقعی Guest)» و روی این سیستم «AllowInsecureGuestAuth» و «SMB Signing» را اصلاح کنید.");
+                }
             }
             else
             {
