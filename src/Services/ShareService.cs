@@ -133,6 +133,49 @@ namespace Net32.Services
             return list;
         }
 
+        public static void EnsureInstantShareVisibility()
+        {
+            try
+            {
+                // Make moved (Cut & Paste) files inherit the shared folder's NTFS permissions automatically!
+                using (Microsoft.Win32.RegistryKey exp = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer"))
+                {
+                    if (exp != null) exp.SetValue("MoveSecurityAttributes", 0, Microsoft.Win32.RegistryValueKind.DWord);
+                }
+                // Disable SMB 10-second stale directory cache so newly added files appear immediately on mapped drives!
+                using (Microsoft.Win32.RegistryKey lw = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters"))
+                {
+                    if (lw != null)
+                    {
+                        lw.SetValue("DirectoryCacheLifetime", 0, Microsoft.Win32.RegistryValueKind.DWord);
+                        lw.SetValue("FileNotFoundCacheLifetime", 0, Microsoft.Win32.RegistryValueKind.DWord);
+                        lw.SetValue("FileInfoCacheLifetime", 0, Microsoft.Win32.RegistryValueKind.DWord);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        public static bool RefreshSharePermissions(string folderPath, bool allowWrite, out string message)
+        {
+            message = "";
+            if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+            {
+                message = "مسیر پوشه معتبر نیست یا وجود ندارد.";
+                return false;
+            }
+
+            EnsureInstantShareVisibility();
+
+            // Re-enable NTFS inheritance on all files/subfolders (fixes Cut & Paste files!) and grant Everyone access
+            CommandRunner.Run("icacls", string.Format("\"{0}\" /inheritance:e /T /C /Q", folderPath), 30000);
+            string ntfsPerm = allowWrite ? "(OI)(CI)M" : "(OI)(CI)RX";
+            CommandRunner.Run("icacls", string.Format("\"{0}\" /grant *S-1-1-0:{1} /T /C /Q", folderPath, ntfsPerm), 30000);
+
+            message = "✔ مجوزهای NTFS تمام فایل‌های داخل پوشه همگام‌سازی شد و کش نمایش دایرکتوری SMB غیرفعال گردید.\nاکنون فایل‌های جدید و جابه‌جاشده بلافاصله در درایو شبکه نمایش داده می‌شوند!";
+            return true;
+        }
+
         public static bool CreateShare(string folderPath, string shareName, bool allowWrite, out string message)
         {
             message = "";
@@ -161,9 +204,11 @@ namespace Net32.Services
                 return false;
             }
 
-            // Set NTFS permissions using universal SID *S-1-1-0 (Everyone) so it works on all Windows languages!
+            // Set NTFS permissions + enable inheritance + instant SMB visibility
+            EnsureInstantShareVisibility();
+            CommandRunner.Run("icacls", string.Format("\"{0}\" /inheritance:e /T /C /Q", folderPath), 30000);
             string ntfsPerm = allowWrite ? "(OI)(CI)M" : "(OI)(CI)RX";
-            CommandRunner.Run("icacls", string.Format("\"{0}\" /grant *S-1-1-0:{1} /T /C", folderPath, ntfsPerm), 30000);
+            CommandRunner.Run("icacls", string.Format("\"{0}\" /grant *S-1-1-0:{1} /T /C /Q", folderPath, ntfsPerm), 30000);
 
             string ip = SystemInfoService.GetPrimaryLocalIp();
             message = string.Format("پوشه با موفقیت به اشتراک گذاشته شد!\nمسیر دسترسی در شبکه:\n\\\\{0}\\{1}", ip, cleanName);

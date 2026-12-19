@@ -518,7 +518,11 @@ namespace Net32.Services
             {
                 key.SetValue("AllowInsecureGuestAuth", 1, RegistryValueKind.DWord);
                 key.SetValue("RequireSecuritySignature", 0, RegistryValueKind.DWord);
+                key.SetValue("DirectoryCacheLifetime", 0, RegistryValueKind.DWord);
+                key.SetValue("FileNotFoundCacheLifetime", 0, RegistryValueKind.DWord);
+                key.SetValue("FileInfoCacheLifetime", 0, RegistryValueKind.DWord);
             }
+            ShareService.EnsureInstantShareVisibility();
             if (!SystemInfoService.IsWindows7())
             {
                 CommandRunner.Run("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"Set-SmbClientConfiguration -EnableInsecureGuestLogons $true -RequireSecuritySignature $false -Force\"");

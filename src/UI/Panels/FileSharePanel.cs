@@ -203,10 +203,28 @@ namespace Net32.UI.Panels
                 }
             };
 
+            Panel g0 = new Panel { Dock = DockStyle.Left, Width = 6 };
+            Button btnRefreshPerm = Theme.CreateButton("🔄 همگام‌سازی فایل‌ها (NTFS)", Theme.Success, 185, 28);
+            btnRefreshPerm.Dock = DockStyle.Left;
+            btnRefreshPerm.Click += delegate(object s, EventArgs e)
+            {
+                if (_gridShares.SelectedRows.Count == 0)
+                {
+                    MessageBox.Show("ابتدا یک پوشه اشتراکی را از جدول انتخاب کنید.", "توجه", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                string folderPath = Convert.ToString(_gridShares.SelectedRows[0].Cells[1].Value);
+                string msg;
+                bool ok = ShareService.RefreshSharePermissions(folderPath, true, out msg);
+                MessageBox.Show(msg, ok ? "همگام‌سازی انجام شد" : "خطا", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+            };
+
             listToolbar.Controls.Add(lblList);
             listToolbar.Controls.Add(btnRemove);
             listToolbar.Controls.Add(g1);
             listToolbar.Controls.Add(btnCopyUnc);
+            listToolbar.Controls.Add(g0);
+            listToolbar.Controls.Add(btnRefreshPerm);
 
             _gridShares = new DataGridView { Dock = DockStyle.Fill };
             Theme.StyleDataGrid(_gridShares);
