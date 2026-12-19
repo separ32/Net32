@@ -93,8 +93,30 @@ namespace Net32.Services
             return "WORKGROUP";
         }
 
+        public static bool HasNet32ShareAccount()
+        {
+            try
+            {
+                using (ManagementObjectSearcher s = new ManagementObjectSearcher(
+                    "SELECT Name, Disabled FROM Win32_UserAccount WHERE LocalAccount = True AND Name = 'Net32Share'"))
+                {
+                    foreach (ManagementObject obj in s.Get())
+                    {
+                        return !Convert.ToBoolean(obj["Disabled"]);
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
         public static string GetCurrentLoginHint()
         {
+            // If user configured a dedicated Net32Share password on this PC, advertise it automatically so the peer only asks for that exact password!
+            if (HasNet32ShareAccount())
+            {
+                return Environment.MachineName + "\\Net32Share";
+            }
             return Environment.MachineName + "\\" + Environment.UserName;
         }
 

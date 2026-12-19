@@ -13,6 +13,7 @@ namespace Net32.UI.Panels
         private readonly PeerNetworkService _peerService;
         private TextBox _txtFolder;
         private TextBox _txtShareName;
+        private TextBox _txtSharePassword;
         private CheckBox _chkAllowWrite;
         private DataGridView _gridShares;
 
@@ -93,14 +94,19 @@ namespace Net32.UI.Panels
                 }
             };
 
-            _txtShareName = Theme.CreateInput("SharedFiles", 145);
+            _txtShareName = Theme.CreateInput("SharedFiles", 125);
             _txtShareName.RightToLeft = RightToLeft.No;
 
-            row1.Controls.Add(MakeLbl("مسیر پوشه:"));
+            _txtSharePassword = Theme.CreateInput("", 115);
+            _txtSharePassword.RightToLeft = RightToLeft.No;
+
+            row1.Controls.Add(MakeLbl("مسیر:"));
             row1.Controls.Add(_txtFolder);
             row1.Controls.Add(btnBrowse);
-            row1.Controls.Add(MakeLbl("نام در شبکه:"));
+            row1.Controls.Add(MakeLbl("نام اشتراک:"));
             row1.Controls.Add(_txtShareName);
+            row1.Controls.Add(MakeLbl("رمز دلخواه (اختیاری):"));
+            row1.Controls.Add(_txtSharePassword);
 
             FlowLayoutPanel row2 = new FlowLayoutPanel
             {
@@ -124,10 +130,10 @@ namespace Net32.UI.Panels
             btnCreateShare.Click += delegate(object s, EventArgs e)
             {
                 string msg;
-                bool ok = ShareService.CreateShare(_txtFolder.Text.Trim(), _txtShareName.Text.Trim(), _chkAllowWrite.Checked, out msg);
+                bool ok = ShareService.CreateShare(_txtFolder.Text.Trim(), _txtShareName.Text.Trim(), _chkAllowWrite.Checked, _txtSharePassword.Text.Trim(), out msg);
                 if (ok && _peerService != null)
                 {
-                    // Immediately broadcast updated share list to all peers on the LAN!
+                    // Immediately broadcast updated share list & Net32Share username hint to all peers on the LAN!
                     System.Threading.ThreadPool.QueueUserWorkItem(delegate { _peerService.BroadcastDiscovery(); });
                 }
                 MessageBox.Show(msg, ok ? "موفق" : "خطا", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Error);
@@ -463,7 +469,7 @@ namespace Net32.UI.Panels
 
                 Label lbl = new Label
                 {
-                    Text = string.Format("✔ نام کاربری سیستم {0} خودکار شناسایی شد:\n{1}\nفقط رمز عبور اصلی ویندوز مقابل (نه پین ۴ رقمی) را وارد کنید:", host, detectedUser),
+                    Text = string.Format("✔ نام کاربری اشتراک روی {0} خودکار شناسایی شد:\n{1}\nرمزی که روی سیستم مقابل تعیین کرده‌اید را وارد کنید:", host, detectedUser),
                     Font = Theme.FontSmall,
                     ForeColor = Theme.Success,
                     Dock = DockStyle.Top,

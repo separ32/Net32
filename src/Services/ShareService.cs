@@ -177,7 +177,52 @@ namespace Net32.Services
             return true;
         }
 
+        public const string DedicatedShareUser = "Net32Share";
+
+        public static bool ConfigureDedicatedSharePassword(string sharePassword, out string message)
+        {
+            message = "";
+            if (string.IsNullOrEmpty(sharePassword))
+            {
+                message = "رمز اشتراک‌گذاری نمی‌تواند خالی باشد.";
+                return false;
+            }
+
+            // Create or update hidden local non-admin account 'Net32Share' with the user's chosen password
+            CommandResult addRes = CommandRunner.Run("net", string.Format("user {0} \"{1}\" /add /y", DedicatedShareUser, sharePassword));
+            if (!addRes.Success)
+            {
+                // Account already exists -> update password & ensure active
+                CommandResult updRes = CommandRunner.Run("net", string.Format("user {0} \"{1}\" /active:yes", DedicatedShareUser, sharePassword));
+                if (!updRes.Success)
+                {
+                    message = "خطا در تنظیم رمز حساب Net32Share:\n" + updRes.StdErr + "\n" + updRes.StdOut;
+                    return false;
+                }
+            }
+            CommandRunner.Run("wmic", string.Format("useraccount where name='{0}' set PasswordExpires=FALSE", DedicatedShareUser));
+
+            // Hide Net32Share from the Windows Login Screen so it NEVER clutters startup!
+            try
+            {
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(
+                    @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList"))
+                {
+                    if (k != null) k.SetValue(DedicatedShareUser, 0, Microsoft.Win32.RegistryValueKind.DWord);
+                }
+            }
+            catch { }
+
+            message = string.Format("✔ رمز اختصاصی اشتراک‌گذاری (حساب مخفی {0}\\{1}) با موفقیت تنظیم شد!\nاز سیستم دیگر کافی است فقط همین رمز را وارد کنید.", Environment.MachineName, DedicatedShareUser);
+            return true;
+        }
+
         public static bool CreateShare(string folderPath, string shareName, bool allowWrite, out string message)
+        {
+            return CreateShare(folderPath, shareName, allowWrite, "", out message);
+        }
+
+        public static bool CreateShare(string folderPath, string shareName, bool allowWrite, string sharePassword, out string message)
         {
             message = "";
             if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
@@ -191,14 +236,29 @@ namespace Net32.Services
                 return false;
             }
 
+            bool hasCustomPass = !string.IsNullOrEmpty(sharePassword);
+            if (hasCustomPass)
+            {
+                string pwdMsg;
+                if (!ConfigureDedicatedSharePassword(sharePassword, out pwdMsg))
+                {
+                    message = pwdMsg;
+                    return false;
+                }
+            }
+
             string cleanName = shareName.Trim().Replace("\"", "");
             string grantPerm = allowWrite ? "FULL" : "READ";
 
             // Remove existing share with same name if present
             CommandRunner.Run("net", string.Format("share \"{0}\" /delete /y", cleanName));
 
-            // Create SMB Share with Everyone permission (SID-independent via Everyone, also handle icacls via *S-1-1-0 for all Windows languages!)
-            CommandResult rShare = CommandRunner.Run("net", string.Format("share \"{0}\"=\"{1}\" /GRANT:Everyone,{2}", cleanName, folderPath, grantPerm));
+            // Create SMB Share granting Everyone (and Net32Share if custom password was set)
+            string shareArgs = hasCustomPass
+                ? string.Format("share \"{0}\"=\"{1}\" /GRANT:Everyone,{2} /GRANT:{3},{2}", cleanName, folderPath, grantPerm, DedicatedShareUser)
+                : string.Format("share \"{0}\"=\"{1}\" /GRANT:Everyone,{2}", cleanName, folderPath, grantPerm);
+
+            CommandResult rShare = CommandRunner.Run("net", shareArgs);
             if (!rShare.Success)
             {
                 message = "خطا در ایجاد اشتراک پوشه:\n" + rShare.StdErr + "\n" + rShare.StdOut;
@@ -210,9 +270,15 @@ namespace Net32.Services
             CommandRunner.Run("icacls", string.Format("\"{0}\" /inheritance:e /T /C /Q", folderPath), 30000);
             string ntfsPerm = allowWrite ? "(OI)(CI)M" : "(OI)(CI)RX";
             CommandRunner.Run("icacls", string.Format("\"{0}\" /grant *S-1-1-0:{1} /T /C /Q", folderPath, ntfsPerm), 30000);
+            if (hasCustomPass)
+            {
+                CommandRunner.Run("icacls", string.Format("\"{0}\" /grant {1}:{2} /T /C /Q", folderPath, DedicatedShareUser, ntfsPerm), 30000);
+            }
 
             string ip = SystemInfoService.GetPrimaryLocalIp();
-            message = string.Format("پوشه با موفقیت به اشتراک گذاشته شد!\nمسیر دسترسی در شبکه:\n\\\\{0}\\{1}", ip, cleanName);
+            message = hasCustomPass
+                ? string.Format("✔ پوشه با رمز اختصاصی شما به اشتراک گذاشته شد!\nمسیر شبکه: \\\\{0}\\{1}\nنام کاربری خودکار: {2}\\{3}\nروی سیستم دیگر فقط همان رمزی که الان وارد کردید را بزنید!", ip, cleanName, Environment.MachineName, DedicatedShareUser)
+                : string.Format("پوشه با موفقیت به اشتراک گذاشته شد!\nمسیر دسترسی در شبکه:\n\\\\{0}\\{1}", ip, cleanName);
             CommandRunner.Log("Share created: " + cleanName + " -> " + folderPath);
             return true;
         }
