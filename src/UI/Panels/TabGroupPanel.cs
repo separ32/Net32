@@ -92,7 +92,7 @@ namespace Net32.UI.Panels
             {
                 Text = title,
                 Dock = DockStyle.Right,
-                Width = 158
+                Width = 178
             };
             btn.Click += delegate(object s, EventArgs e) { SelectSubTab(key); };
 

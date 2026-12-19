@@ -60,7 +60,7 @@ namespace Net32.UI
             _isStaticClient = (_config.Scenario == ScenarioType.Client);
 
             this.Text = "دستیار هوشمند شبکه Net32";
-            this.Size = new Size(760, 600);
+            this.Size = new Size(860, 660);
             this.StartPosition = FormStartPosition.CenterParent;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;

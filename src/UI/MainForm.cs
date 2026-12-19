@@ -49,8 +49,11 @@ namespace Net32.UI
             _peerService = new PeerNetworkService(_config);
 
             this.Text = AppInfo.DisplayName + " v" + AppInfo.Version;
-            this.Size = new Size(1080, 720);
-            this.MinimumSize = new Size(920, 620);
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            int targetW = Math.Min(Math.Max(1280, (int)(wa.Width * 0.80)), Math.Min(1440, wa.Width - 40));
+            int targetH = Math.Min(Math.Max(800, (int)(wa.Height * 0.84)), Math.Min(900, wa.Height - 40));
+            this.Size = new Size(targetW, targetH);
+            this.MinimumSize = new Size(Math.Min(1100, wa.Width - 40), Math.Min(680, wa.Height - 40));
             this.StartPosition = FormStartPosition.CenterScreen;
             this.BackColor = Theme.BgMain;
             this.ForeColor = Theme.TextPrimary;
@@ -87,12 +90,12 @@ namespace Net32.UI
 
         private void BuildLayout()
         {
-            // Compact Sleek Right Sidebar (196px)
+            // Sleek Right Sidebar (216px for crisp Vazirmatn readability)
             _sidebar = new DoubleBufferedPanel();
             _sidebar.Dock = DockStyle.Right;
-            _sidebar.Width = 196;
+            _sidebar.Width = 216;
             _sidebar.BackColor = Theme.BgSidebar;
-            _sidebar.Padding = new Padding(8, 12, 8, 10);
+            _sidebar.Padding = new Padding(10, 14, 10, 12);
 
             DoubleBufferedPanel brandBox = new DoubleBufferedPanel { Dock = DockStyle.Top, Height = 72, BackColor = Theme.BgSidebar };
             brandBox.Paint += delegate(object s, PaintEventArgs e)
