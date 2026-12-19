@@ -309,6 +309,20 @@ namespace Net32.UI.Panels
             {
                 _gridShares.Rows.Add(s.Name, s.Path, string.Format("\\\\{0}\\{1}", ip, s.Name));
             }
+
+            // Auto-populate Map Network Drive host & saved credentials from Secure Connect!
+            if (!string.IsNullOrEmpty(ShareService.LastConnectedHost))
+            {
+                if (string.IsNullOrWhiteSpace(_txtMapUnc.Text) || _txtMapUnc.Text.StartsWith(@"\\192.168.137.1"))
+                {
+                    _txtMapUnc.Text = @"\\" + ShareService.LastConnectedHost + @"\SharedFiles";
+                }
+                if (string.IsNullOrWhiteSpace(_txtMapUser.Text) && !string.IsNullOrEmpty(ShareService.LastConnectedUser))
+                {
+                    _txtMapUser.Text = ShareService.LastConnectedUser;
+                    _txtMapPass.Text = ShareService.LastConnectedPass ?? "";
+                }
+            }
         }
     }
 }

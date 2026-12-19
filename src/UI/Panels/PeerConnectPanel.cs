@@ -446,6 +446,8 @@ namespace Net32.UI.Panels
                     CommandResult r = CommandRunner.Run("cmdkey", string.Format("/add:{0} /user:\"{1}\" /pass:\"{2}\"", ip, u, pw));
                     if (r.Success)
                     {
+                        ShareService.EnsureLinkedConnectionsEnabled();
+                        ShareService.RememberPeerCredentials(ip, u, pw);
                         ShareService.OpenUncInExplorer("\\\\" + ip);
                         dlg.DialogResult = DialogResult.OK;
                         dlg.Close();

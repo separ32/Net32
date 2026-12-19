@@ -9,6 +9,30 @@ namespace Net32.Services
 {
     public static class ShareService
     {
+        public static string LastConnectedHost { get; set; }
+        public static string LastConnectedUser { get; set; }
+        public static string LastConnectedPass { get; set; }
+
+        public static void RememberPeerCredentials(string host, string user, string pass)
+        {
+            LastConnectedHost = (host ?? "").Trim();
+            LastConnectedUser = (user ?? "").Trim();
+            LastConnectedPass = pass ?? "";
+        }
+
+        public static void EnsureLinkedConnectionsEnabled()
+        {
+            try
+            {
+                using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"))
+                {
+                    if (key != null)
+                        key.SetValue("EnableLinkedConnections", 1, Microsoft.Win32.RegistryValueKind.DWord);
+                }
+            }
+            catch { }
+        }
+
         public static List<ShareInfo> GetShares()
         {
             List<ShareInfo> list = new List<ShareInfo>();
@@ -95,27 +119,69 @@ namespace Net32.Services
                 return false;
             }
 
+            EnsureLinkedConnectionsEnabled();
+
             string letter = driveLetter.Trim().TrimEnd(':') + ":";
+            string cleanUnc = uncPath.Trim().TrimEnd('\\');
+            string host = ExtractHostFromUnc(cleanUnc);
+
+            // Automatically reuse saved credentials from Secure Connect if fields are left blank!
+            string effUser = (username ?? "").Trim();
+            string effPass = password ?? "";
+            if (string.IsNullOrEmpty(effUser) && !string.IsNullOrEmpty(host) &&
+                string.Equals(host, LastConnectedHost, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrEmpty(LastConnectedUser))
+            {
+                effUser = LastConnectedUser;
+                effPass = LastConnectedPass ?? "";
+            }
+
+            // Save credential in Windows Credential Manager so BOTH Explorer and elevated processes authenticate seamlessly
+            if (!string.IsNullOrEmpty(host) && !string.IsNullOrEmpty(effUser))
+            {
+                RememberPeerCredentials(host, effUser, effPass);
+                CommandRunner.Run("cmdkey", "/delete:" + host);
+                CommandRunner.Run("cmdkey", string.Format("/add:{0} /user:\"{1}\" /pass:\"{2}\"", host, effUser, effPass));
+            }
+
+            // Clean old drive letter & avoid Error 1219 (multiple connections)
             CommandRunner.Run("net", string.Format("use {0} /delete /y", letter));
 
-            string args;
-            if (!string.IsNullOrWhiteSpace(username))
+            // First try mapping using Windows Credential Manager (prevents Error 1219 when already connected!)
+            CommandResult res = CommandRunner.Run("net", string.Format("use {0} \"{1}\" /persistent:yes", letter, cleanUnc));
+            if (!res.Success && !string.IsNullOrEmpty(effUser))
             {
-                args = string.Format("use {0} \"{1}\" /user:\"{2}\" \"{3}\" /persistent:yes", letter, uncPath.Trim(), username.Trim(), password ?? "");
-            }
-            else
-            {
-                args = string.Format("use {0} \"{1}\" /persistent:yes", letter, uncPath.Trim());
+                if (!string.IsNullOrEmpty(host))
+                {
+                    CommandRunner.Run("net", string.Format("use \\\\{0}\\IPC$ /delete /y", host));
+                }
+                res = CommandRunner.Run("net", string.Format("use {0} \"{1}\" /user:\"{2}\" \"{3}\" /persistent:yes", letter, cleanUnc, effUser, effPass));
             }
 
-            CommandResult res = CommandRunner.Run("net", args);
+            // Also map in the non-elevated Explorer session immediately so Z: appears in This PC right away without reboot!
+            try
+            {
+                CommandRunner.Run("runas", string.Format("/trustlevel:0x20000 \"cmd /c net use {0} /delete /y & net use {0} \\\"{1}\\\" /persistent:yes\"", letter, cleanUnc), 8000);
+            }
+            catch { }
+
             if (res.Success)
             {
-                message = string.Format("درایو شبکه {0} با موفقیت به {1} متصل شد.", letter, uncPath);
+                message = string.Format("درایو شبکه {0} با موفقیت به {1} متصل شد!\n(اعتبارنامه ذخیره شد و درایو هم در This PC در دسترس است)", letter, cleanUnc);
+                OpenUncInExplorer(letter + "\\");
                 return true;
             }
-            message = "اتصال درایو شبکه ناموفق بود:\n" + res.StdErr + "\n" + res.StdOut;
+            message = "اتصال درایو شبکه ناموفق بود:\n" + res.StdErr + "\n" + res.StdOut +
+                      "\n💡 نکته: اگر نام کاربری یا رمز وارد نکرده‌اید، ابتدا در تب «ارتباط و فایل» روی «🔐 اتصال امن» بزنید یا یوزر/رمز را همینجا وارد کنید.";
             return false;
+        }
+
+        private static string ExtractHostFromUnc(string unc)
+        {
+            if (string.IsNullOrEmpty(unc) || !unc.StartsWith("\\\\")) return "";
+            string rest = unc.Substring(2);
+            int slash = rest.IndexOf('\\');
+            return slash > 0 ? rest.Substring(0, slash) : rest;
         }
 
         public static void OpenUncInExplorer(string uncPath)
