@@ -1,0 +1,723 @@
+using System;
+using System.Collections.Generic;
+using System.ServiceProcess;
+using Microsoft.Win32;
+using Net32.Models;
+
+namespace Net32.Services
+{
+    public static class DiagnosticsService
+    {
+        public static List<CheckItem> RunChecklist(ScenarioType scenario, string preferredWorkgroup)
+        {
+            List<CheckItem> items = new List<CheckItem>();
+            bool isWin7 = SystemInfoService.IsWindows7();
+
+            // 1. Network Profile Private
+            items.Add(CheckNetworkProfilePrivate());
+
+            // 2. ICMP Ping Firewall Rule
+            items.Add(CheckFirewallPing());
+
+            // 3. Net32 Peer Firewall Rules (43232-43234)
+            items.Add(CheckFirewallNet32Ports());
+
+            // 4. SMB & File Sharing Firewall
+            items.Add(CheckFirewallFileSharing());
+
+            // 5. Core Network Discovery & SMB Services
+            items.Add(CheckCoreServices());
+
+            // 6. SMBv2 Enabled (Crucial for Win7 <-> Win10/11)
+            items.Add(CheckSmb2Enabled());
+
+            // 7. Insecure Guest Auth (Crucial on Win10/11 to access Win7 shares!)
+            if (!isWin7)
+            {
+                items.Add(CheckInsecureGuestAuth());
+            }
+
+            // 8. NTLM / LAN Manager Compatibility (Win7 <-> Win10/11 auth)
+            items.Add(CheckLmCompatibility());
+
+            // 9. Password Protected Sharing / Guest Access Friendly Mode
+            items.Add(CheckGuestShareFriendly());
+
+            // 10. NetBIOS over TCP/IP
+            items.Add(CheckNetBiosEnabled());
+
+            // 11. Workgroup Match
+            items.Add(CheckWorkgroup(preferredWorkgroup));
+
+            // 12. Scenario-specific checks
+            if (scenario == ScenarioType.Server)
+            {
+                items.Add(CheckIcsService());
+                items.Add(CheckInternetConnectivityItem("اینترنت سیستم سرور", "برای اشتراک‌گذاری اینترنت، این سیستم باید خودش به اینترنت متصل باشد."));
+            }
+            else if (scenario == ScenarioType.Client)
+            {
+                items.Add(CheckInternetConnectivityItem("وضعیت اینترنت کلاینت", "بررسی دسترسی فعلی این سیستم به اینترنت از طریق سرور یا مودم."));
+            }
+
+            return items;
+        }
+
+        public static bool FixCheckItem(string itemId, string preferredWorkgroup, out string message)
+        {
+            message = "";
+            try
+            {
+                switch (itemId)
+                {
+                    case "net_profile":
+                        return FixNetworkProfilePrivate(out message);
+                    case "fw_ping":
+                        return FixFirewallPing(out message);
+                    case "fw_net32":
+                        return FixFirewallNet32Ports(out message);
+                    case "fw_smb":
+                        return FixFirewallFileSharing(out message);
+                    case "core_services":
+                        return FixCoreServices(out message);
+                    case "smb2":
+                        return FixSmb2Enabled(out message);
+                    case "guest_auth":
+                        return FixInsecureGuestAuth(out message);
+                    case "lm_compat":
+                        return FixLmCompatibility(out message);
+                    case "guest_share":
+                        return FixGuestShareFriendly(out message);
+                    case "netbios":
+                        return FixNetBiosEnabled(out message);
+                    case "workgroup":
+                        return NetworkConfigService.SetWorkgroup(
+                            string.IsNullOrEmpty(preferredWorkgroup) ? "WORKGROUP" : preferredWorkgroup,
+                            out message);
+                    case "ics_service":
+                        bool ok = EnsureServiceRunning("SharedAccess");
+                        message = ok ? "سرویس SharedAccess (ICS) با موفقیت فعال شد." : "خطا در راه‌اندازی سرویس SharedAccess.";
+                        return ok;
+                    default:
+                        message = "این مورد نیاز به بررسی دستی دارد یا قابل اصلاح خودکار نیست.";
+                        return false;
+                }
+            }
+            catch (Exception ex)
+            {
+                message = "خطا در رفع مشکل: " + ex.Message;
+                CommandRunner.Log("FixCheckItem " + itemId + " error: " + ex.ToString());
+                return false;
+            }
+        }
+
+        // --- Individual Checks ---
+
+        private static CheckItem CheckNetworkProfilePrivate()
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "net_profile";
+            item.Category = "شبکه پایه";
+            item.Title = "پروفایل شبکه روی حالت خصوصی (Private)";
+            item.Description = "اگر شبکه روی Public باشد، ویندوز دسترسی فایل و شناسایی شبکه را مسدود می‌کند.";
+            item.HelpTip = "در ویندوز 7 تا 11، شبکه‌های خانگی و اداری باید حتماً روی Private (یا Home/Work) باشند.";
+
+            try
+            {
+                int publicCount = 0;
+                int privateCount = 0;
+                using (RegistryKey profilesKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList\Profiles"))
+                {
+                    if (profilesKey != null)
+                    {
+                        foreach (string subName in profilesKey.GetSubKeyNames())
+                        {
+                            using (RegistryKey sub = profilesKey.OpenSubKey(subName))
+                            {
+                                if (sub == null) continue;
+                                object catObj = sub.GetValue("Category");
+                                if (catObj != null)
+                                {
+                                    int cat = Convert.ToInt32(catObj);
+                                    if (cat == 0) publicCount++;
+                                    else if (cat == 1 || cat == 2) privateCount++;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (publicCount == 0 && privateCount > 0)
+                {
+                    item.Status = CheckStatus.Ok;
+                    item.StatusDetail = "پروفایل‌های شبکه روی حالت خصوصی/دامنه تنظیم هستند.";
+                }
+                else
+                {
+                    item.Status = CheckStatus.Warning;
+                    item.StatusDetail = string.Format("{0} پروفایل روی حالت عمومی (Public) قرار دارد.", publicCount);
+                }
+            }
+            catch (Exception ex)
+            {
+                item.Status = CheckStatus.Warning;
+                item.StatusDetail = "خطا در خواندن پروفایل شبکه: " + ex.Message;
+            }
+            return item;
+        }
+
+        private static bool FixNetworkProfilePrivate(out string message)
+        {
+            int changed = 0;
+            using (RegistryKey profilesKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList\Profiles", true))
+            {
+                if (profilesKey != null)
+                {
+                    foreach (string subName in profilesKey.GetSubKeyNames())
+                    {
+                        using (RegistryKey sub = profilesKey.OpenSubKey(subName, true))
+                        {
+                            if (sub == null) continue;
+                            object catObj = sub.GetValue("Category");
+                            if (catObj != null && Convert.ToInt32(catObj) == 0)
+                            {
+                                sub.SetValue("Category", 1, RegistryValueKind.DWord);
+                                changed++;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Also try PowerShell on Win8/10/11 for immediate runtime effect without reconnect
+            if (!SystemInfoService.IsWindows7())
+            {
+                CommandRunner.Run("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"Get-NetConnectionProfile | Where-Object {$_.NetworkCategory -eq 'Public'} | Set-NetConnectionProfile -NetworkCategory Private\"");
+            }
+
+            message = changed > 0
+                ? string.Format("{0} پروفایل شبکه به حالت خصوصی (Private) تغییر یافت.", changed)
+                : "پروفایل‌های شبکه بررسی و روی حالت خصوصی تنظیم شدند.";
+            return true;
+        }
+
+        private static CheckItem CheckFirewallPing()
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "fw_ping";
+            item.Category = "فایروال";
+            item.Title = "مجوز پاسخ به پینگ (ICMP Echo Request)";
+            item.Description = "به سیستم‌های دیگر اجازه می‌دهد این کامپیوتر را پینگ کنند و از سلامت اتصال مطمئن شوند.";
+            item.HelpTip = "اگر پینگ Request Timed Out می‌دهد ولی کابل وصل است، تقریباً همیشه مشکل از همین قانون فایروال است.";
+
+            CommandResult res = CommandRunner.Run("netsh", "advfirewall firewall show rule name=\"Net32_Allow_ICMP_Ping\"");
+            if (res.Success && res.StdOut.IndexOf("Net32_Allow_ICMP_Ping", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                item.Status = CheckStatus.Ok;
+                item.StatusDetail = "قانون مجوز پینگ (Net32) فعال است.";
+            }
+            else
+            {
+                item.Status = CheckStatus.Warning;
+                item.StatusDetail = "قانون صریح پینگ در فایروال ثبت نشده است (ممکن است پینگ مسدود باشد).";
+            }
+            return item;
+        }
+
+        private static bool FixFirewallPing(out string message)
+        {
+            CommandRunner.Run("netsh", "advfirewall firewall delete rule name=\"Net32_Allow_ICMP_Ping\"");
+            CommandResult r = CommandRunner.Run("netsh", "advfirewall firewall add rule name=\"Net32_Allow_ICMP_Ping\" protocol=icmpv4:8,any dir=in action=allow profile=any");
+            message = r.Success ? "مجوز پاسخ به پینگ (ICMPv4) در فایروال ویندوز فعال شد." : "خطا در افزودن قانون فایروال: " + r.StdErr;
+            return r.Success;
+        }
+
+        private static CheckItem CheckFirewallNet32Ports()
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "fw_net32";
+            item.Category = "ارتباط Net32";
+            item.Title = "پورت‌های ارتباطی نرم‌افزار Net32 در فایروال";
+            item.Description = "باز کردن پورت‌های 43232 تا 43234 برای شناسایی خودکار، تست و ارسال مستقیم فایل بین دو Net32.";
+            item.HelpTip = "برای اینکه دو نسخه Net32 روی دو سیستم همدیگر را پیدا کنند، این مورد باید فعال باشد.";
+
+            CommandResult res = CommandRunner.Run("netsh", "advfirewall firewall show rule name=\"Net32_Peer_TCP\"");
+            if (res.Success && res.StdOut.IndexOf("Net32_Peer_TCP", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                item.Status = CheckStatus.Ok;
+                item.StatusDetail = "پورت‌های ارتباطی Net32 در فایروال باز هستند.";
+            }
+            else
+            {
+                item.Status = CheckStatus.Warning;
+                item.StatusDetail = "پورت‌های Net32 هنوز در فایروال ثبت نشده‌اند.";
+            }
+            return item;
+        }
+
+        public static bool FixFirewallNet32Ports(out string message)
+        {
+            CommandRunner.Run("netsh", "advfirewall firewall delete rule name=\"Net32_Peer_UDP\"");
+            CommandRunner.Run("netsh", "advfirewall firewall delete rule name=\"Net32_Peer_TCP\"");
+
+            CommandResult r1 = CommandRunner.Run("netsh", "advfirewall firewall add rule name=\"Net32_Peer_UDP\" dir=in action=allow protocol=UDP localport=43232 profile=any");
+            CommandResult r2 = CommandRunner.Run("netsh", "advfirewall firewall add rule name=\"Net32_Peer_TCP\" dir=in action=allow protocol=TCP localport=43233,43234 profile=any");
+
+            bool ok = r1.Success && r2.Success;
+            message = ok ? "پورت‌های ارتباطی Net32 در فایروال ویندوز باز شدند." : "خطا در باز کردن پورت‌های Net32.";
+            return ok;
+        }
+
+        private static CheckItem CheckFirewallFileSharing()
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "fw_smb";
+            item.Category = "اشتراک فایل";
+            item.Title = "مجوز اشتراک فایل و شناسایی شبکه (پورت 445/SMB)";
+            item.Description = "باز کردن پورت‌های SMB و NetBIOS در فایروال برای دسترسی به پوشه‌های اشتراکی.";
+            item.HelpTip = "بدون باز بودن پورت 445، خطای Network Path Not Found (0x80070035) رخ می‌دهد.";
+
+            CommandResult res = CommandRunner.Run("netsh", "advfirewall firewall show rule name=\"Net32_Allow_SMB_445\"");
+            if (res.Success && res.StdOut.IndexOf("Net32_Allow_SMB_445", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                item.Status = CheckStatus.Ok;
+                item.StatusDetail = "پورت‌های اشتراک فایل SMB در فایروال مجاز هستند.";
+            }
+            else
+            {
+                item.Status = CheckStatus.Warning;
+                item.StatusDetail = "قانون صریح SMB (پورت 445 و 139) توسط Net32 فعال نشده است.";
+            }
+            return item;
+        }
+
+        private static bool FixFirewallFileSharing(out string message)
+        {
+            CommandRunner.Run("netsh", "advfirewall firewall set rule group=\"File and Printer Sharing\" new enable=Yes");
+            CommandRunner.Run("netsh", "advfirewall firewall set rule group=\"Network Discovery\" new enable=Yes");
+
+            CommandRunner.Run("netsh", "advfirewall firewall delete rule name=\"Net32_Allow_SMB_445\"");
+            CommandRunner.Run("netsh", "advfirewall firewall delete rule name=\"Net32_Allow_NetBIOS_UDP\"");
+
+            CommandResult r1 = CommandRunner.Run("netsh", "advfirewall firewall add rule name=\"Net32_Allow_SMB_445\" dir=in action=allow protocol=TCP localport=139,445 profile=any");
+            CommandResult r2 = CommandRunner.Run("netsh", "advfirewall firewall add rule name=\"Net32_Allow_NetBIOS_UDP\" dir=in action=allow protocol=UDP localport=137,138 profile=any");
+
+            bool ok = r1.Success && r2.Success;
+            message = ok ? "فایروال برای اشتراک فایل (SMB 445) و شناسایی شبکه باز شد." : "خطا در تنظیم فایروال اشتراک فایل.";
+            return ok;
+        }
+
+        private static CheckItem CheckCoreServices()
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "core_services";
+            item.Category = "سرویس‌های ویندوز";
+            item.Title = "سرویس‌های حیاتی اشتراک فایل و شناسایی شبکه";
+            item.Description = "بررسی فعال بودن سرویس‌های LanmanServer، LanmanWorkstation، fdPHost، FDResPub و SSDPSRV.";
+            item.HelpTip = "در ویندوز 10 و 11 سرویس‌های Function Discovery اغلب خاموش هستند و باعث می‌شوند سیستم در Network دیده نشود.";
+
+            string[] required = new string[] { "LanmanServer", "LanmanWorkstation", "fdPHost", "FDResPub", "SSDPSRV", "upnphost" };
+            List<string> stopped = new List<string>();
+
+            foreach (string name in required)
+            {
+                try
+                {
+                    using (ServiceController sc = new ServiceController(name))
+                    {
+                        if (sc.Status != ServiceControllerStatus.Running)
+                            stopped.Add(name);
+                    }
+                }
+                catch
+                {
+                    // Service might not exist on some stripped editions
+                }
+            }
+
+            if (stopped.Count == 0)
+            {
+                item.Status = CheckStatus.Ok;
+                item.StatusDetail = "تمام سرویس‌های حیاتی شبکه در حال اجرا هستند.";
+            }
+            else
+            {
+                item.Status = CheckStatus.Error;
+                item.StatusDetail = "سرویس‌های متوقف‌شده: " + string.Join("، ", stopped.ToArray());
+            }
+            return item;
+        }
+
+        private static bool FixCoreServices(out string message)
+        {
+            string[] required = new string[] { "LanmanServer", "LanmanWorkstation", "fdPHost", "FDResPub", "SSDPSRV", "upnphost" };
+            List<string> failed = new List<string>();
+            foreach (string svc in required)
+            {
+                if (!EnsureServiceRunning(svc))
+                    failed.Add(svc);
+            }
+
+            if (failed.Count == 0)
+            {
+                message = "تمام سرویس‌های شبکه روی حالت Automatic قرار گرفتند و اجرا شدند.";
+                return true;
+            }
+            message = "برخی سرویس‌ها اجرا شدند، موارد ناموفق: " + string.Join(", ", failed.ToArray());
+            return false;
+        }
+
+        public static bool EnsureServiceRunning(string serviceName)
+        {
+            try
+            {
+                CommandRunner.Run("sc", string.Format("config \"{0}\" start= auto", serviceName));
+                using (ServiceController sc = new ServiceController(serviceName))
+                {
+                    if (sc.Status != ServiceControllerStatus.Running && sc.Status != ServiceControllerStatus.StartPending)
+                    {
+                        sc.Start();
+                    }
+                    sc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(8));
+                    return sc.Status == ServiceControllerStatus.Running;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static CheckItem CheckSmb2Enabled()
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "smb2";
+            item.Category = "سازگاری ویندوز 7 و 10/11";
+            item.Title = "فعال بودن پروتکل SMBv2 (کلید ارتباط ویندوز 7 با 10/11)";
+            item.Description = "ویندوز 7 از SMBv2 پشتیبانی می‌کند. فعال بودن آن باعث ارتباط سریع و ایمن با ویندوز 10/11 بدون نیاز به SMBv1 می‌شود.";
+            item.HelpTip = "بسیاری از مشکلات انتقال فایل بین ویندوز 7 و 11 به دلیل غیرفعال بودن SMB2 در رجیستری است.";
+
+            try
+            {
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters"))
+                {
+                    object val = key != null ? key.GetValue("SMB2") : null;
+                    if (val == null || Convert.ToInt32(val) != 0)
+                    {
+                        item.Status = CheckStatus.Ok;
+                        item.StatusDetail = "پروتکل SMBv2 فعال است.";
+                    }
+                    else
+                    {
+                        item.Status = CheckStatus.Error;
+                        item.StatusDetail = "پروتکل SMBv2 در رجیستری غیرفعال (0) شده است!";
+                    }
+                }
+            }
+            catch
+            {
+                item.Status = CheckStatus.Warning;
+                item.StatusDetail = "وضعیت SMBv2 قابل خواندن نبود.";
+            }
+            return item;
+        }
+
+        private static bool FixSmb2Enabled(out string message)
+        {
+            using (RegistryKey key = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters"))
+            {
+                key.SetValue("SMB2", 1, RegistryValueKind.DWord);
+            }
+            message = "پروتکل SMBv2 فعال شد (برای اعمال در صورت نیاز سیستم را ریستارت کنید).";
+            return true;
+        }
+
+        private static CheckItem CheckInsecureGuestAuth()
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "guest_auth";
+            item.Category = "سازگاری ویندوز 7 و 10/11";
+            item.Title = "اجازه ورود مهمان در ویندوز 10/11 (AllowInsecureGuestAuth)";
+            item.Description = "ویندوز 10 و 11 به صورت پیش‌فرض اجازه اتصال به پوشه‌های بدون رمز ویندوز 7 را نمی‌دهند.";
+            item.HelpTip = "رفع خطای معروف: You can't access this shared folder because your organization's security policies block unauthenticated guest access.";
+
+            try
+            {
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters"))
+                {
+                    object val = key != null ? key.GetValue("AllowInsecureGuestAuth") : null;
+                    if (val != null && Convert.ToInt32(val) == 1)
+                    {
+                        item.Status = CheckStatus.Ok;
+                        item.StatusDetail = "AllowInsecureGuestAuth فعال (1) است.";
+                    }
+                    else
+                    {
+                        item.Status = CheckStatus.Error;
+                        item.StatusDetail = "غیرفعال است! اتصال به پوشه‌های اشتراکی ویندوز 7 ممکن است مسدود شود.";
+                    }
+                }
+            }
+            catch
+            {
+                item.Status = CheckStatus.Warning;
+                item.StatusDetail = "قابل بررسی نبود.";
+            }
+            return item;
+        }
+
+        private static bool FixInsecureGuestAuth(out string message)
+        {
+            using (RegistryKey key = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters"))
+            {
+                key.SetValue("AllowInsecureGuestAuth", 1, RegistryValueKind.DWord);
+                key.SetValue("RequireSecuritySignature", 0, RegistryValueKind.DWord);
+            }
+            message = "گزینه AllowInsecureGuestAuth فعال شد. اکنون ویندوز 10/11 می‌تواند به پوشه‌های اشتراکی ویندوز 7 متصل شود.";
+            return true;
+        }
+
+        private static CheckItem CheckLmCompatibility()
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "lm_compat";
+            item.Category = "سازگاری ویندوز 7 و 10/11";
+            item.Title = "سطح احراز هویت شبکه (NTLMv2 / LMCompatibilityLevel)";
+            item.Description = "هماهنگ‌سازی روش احراز هویت بین ویندوز 7 و ویندوز 10/11 برای جلوگیری از خطای نام کاربری/رمز عبور.";
+            item.HelpTip = "تنظیم سطح 3 باعث می‌شود ویندوز 7 و 10/11 هر دو از NTLMv2 مشترک استفاده کنند.";
+
+            try
+            {
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Lsa"))
+                {
+                    object val = key != null ? key.GetValue("LmCompatibilityLevel") : null;
+                    if (val != null && Convert.ToInt32(val) >= 3)
+                    {
+                        item.Status = CheckStatus.Ok;
+                        item.StatusDetail = "سطح احراز هویت سازگار است (مقدار: " + val + ").";
+                    }
+                    else
+                    {
+                        item.Status = CheckStatus.Warning;
+                        item.StatusDetail = "تنظیم نشده است (توصیه می‌شود روی مقدار 3 تنظیم شود).";
+                    }
+                }
+            }
+            catch
+            {
+                item.Status = CheckStatus.Warning;
+                item.StatusDetail = "قابل بررسی نبود.";
+            }
+            return item;
+        }
+
+        private static bool FixLmCompatibility(out string message)
+        {
+            using (RegistryKey key = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Control\Lsa"))
+            {
+                key.SetValue("LmCompatibilityLevel", 3, RegistryValueKind.DWord);
+            }
+            message = "سطح احراز هویت شبکه (LmCompatibilityLevel) روی 3 (NTLMv2) تنظیم شد.";
+            return true;
+        }
+
+        private static CheckItem CheckGuestShareFriendly()
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "guest_share";
+            item.Category = "اشتراک فایل";
+            item.Title = "اشتراک‌گذاری بدون نیاز به رمز عبور (Password Protected Sharing Off)";
+            item.Description = "اجازه دسترسی سریع به پوشه‌های اشتراکی بدون خطای Access Denied در شبکه‌های خانگی.";
+            item.HelpTip = "بسیار کاربردی وقتی روی ویندوز 7 رمز ورود ندارید و می‌خواهید از ویندوز 10/11 به فایل‌ها دسترسی بگیرید.";
+
+            try
+            {
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Lsa"))
+                {
+                    int ea = key != null && key.GetValue("everyoneincludesanonymous") != null ? Convert.ToInt32(key.GetValue("everyoneincludesanonymous")) : 0;
+                    int ra = key != null && key.GetValue("restrictanonymous") != null ? Convert.ToInt32(key.GetValue("restrictanonymous")) : 1;
+                    int bp = key != null && key.GetValue("LimitBlankPasswordUse") != null ? Convert.ToInt32(key.GetValue("LimitBlankPasswordUse")) : 1;
+
+                    if (ea == 1 && ra == 0 && bp == 0)
+                    {
+                        item.Status = CheckStatus.Ok;
+                        item.StatusDetail = "دسترسی اشتراکی بدون رمز (Guest-Friendly) فعال است.";
+                    }
+                    else
+                    {
+                        item.Status = CheckStatus.Warning;
+                        item.StatusDetail = "اشتراک‌گذاری با رمز عبور محدود شده است (در صورت خطای Access Denied این گزینه را اصلاح کنید).";
+                    }
+                }
+            }
+            catch
+            {
+                item.Status = CheckStatus.Warning;
+                item.StatusDetail = "قابل بررسی نبود.";
+            }
+            return item;
+        }
+
+        private static bool FixGuestShareFriendly(out string message)
+        {
+            using (RegistryKey key = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Control\Lsa"))
+            {
+                key.SetValue("everyoneincludesanonymous", 1, RegistryValueKind.DWord);
+                key.SetValue("restrictanonymous", 0, RegistryValueKind.DWord);
+                key.SetValue("LimitBlankPasswordUse", 0, RegistryValueKind.DWord);
+            }
+            using (RegistryKey srv = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters"))
+            {
+                srv.SetValue("restrictnullsessaccess", 0, RegistryValueKind.DWord);
+            }
+            message = "تنظیمات اشتراک‌گذاری بدون رمز عبور اعمال شد.";
+            return true;
+        }
+
+        private static CheckItem CheckNetBiosEnabled()
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "netbios";
+            item.Category = "سازگاری ویندوز 7 و 10/11";
+            item.Title = "فعال بودن NetBIOS over TCP/IP";
+            item.Description = "کمک می‌کند نام کامپیوترها (به‌ویژه ویندوز 7) در شبکه محلی به‌درستی شناسایی شوند.";
+            item.HelpTip = "در صورت غیرفعال بودن، فقط با آی‌پی می‌توان متصل شد و نام سیستم در Network نمایش داده نمی‌شود.";
+
+            try
+            {
+                int disabledCount = 0;
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\NetBT\Parameters\Interfaces"))
+                {
+                    if (key != null)
+                    {
+                        foreach (string subName in key.GetSubKeyNames())
+                        {
+                            using (RegistryKey sub = key.OpenSubKey(subName))
+                            {
+                                object val = sub != null ? sub.GetValue("NetbiosOptions") : null;
+                                if (val != null && Convert.ToInt32(val) == 2)
+                                {
+                                    disabledCount++;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (disabledCount == 0)
+                {
+                    item.Status = CheckStatus.Ok;
+                    item.StatusDetail = "NetBIOS روی کارت‌های شبکه غیرفعال نیست.";
+                }
+                else
+                {
+                    item.Status = CheckStatus.Warning;
+                    item.StatusDetail = string.Format("NetBIOS روی {0} اینترفیس غیرفعال شده است.", disabledCount);
+                }
+            }
+            catch
+            {
+                item.Status = CheckStatus.Warning;
+                item.StatusDetail = "قابل بررسی نبود.";
+            }
+            return item;
+        }
+
+        private static bool FixNetBiosEnabled(out string message)
+        {
+            int count = 0;
+            using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\NetBT\Parameters\Interfaces", true))
+            {
+                if (key != null)
+                {
+                    foreach (string subName in key.GetSubKeyNames())
+                    {
+                        using (RegistryKey sub = key.OpenSubKey(subName, true))
+                        {
+                            if (sub != null)
+                            {
+                                sub.SetValue("NetbiosOptions", 1, RegistryValueKind.DWord);
+                                count++;
+                            }
+                        }
+                    }
+                }
+            }
+            message = string.Format("NetBIOS over TCP/IP روی {0} اینترفیس فعال شد.", count);
+            return true;
+        }
+
+        private static CheckItem CheckWorkgroup(string preferredWorkgroup)
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "workgroup";
+            item.Category = "شبکه پایه";
+            item.Title = "هماهنگی نام گروه کاری (Workgroup)";
+            item.Description = "هر دو سیستم در شبکه محلی باید نام Workgroup یکسان (معمولاً WORKGROUP) داشته باشند.";
+            item.HelpTip = "اگر یکی روی WORKGROUP و دیگری روی MSHOME باشد، در لیست شبکه همدیگر را پیدا نمی‌کنند.";
+
+            string target = string.IsNullOrEmpty(preferredWorkgroup) ? "WORKGROUP" : preferredWorkgroup;
+            string current = SystemInfoService.GetWorkgroup();
+            if (string.Equals(current, target, StringComparison.OrdinalIgnoreCase))
+            {
+                item.Status = CheckStatus.Ok;
+                item.StatusDetail = "نام Workgroup فعلی: " + current;
+            }
+            else
+            {
+                item.Status = CheckStatus.Warning;
+                item.StatusDetail = string.Format("فعلی: {0} (پیشنهادی: {1})", current, target);
+            }
+            return item;
+        }
+
+        private static CheckItem CheckIcsService()
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "ics_service";
+            item.Category = "اشتراک اینترنت (سرور)";
+            item.Title = "سرویس اشتراک‌گذاری اینترنت ویندوز (SharedAccess / ICS)";
+            item.Description = "برای اشتراک‌گذاری اینترنت از سیستم سرور به کلاینت، سرویس SharedAccess باید فعال باشد.";
+            item.HelpTip = "از بخش «آی‌پی و اشتراک اینترنت» می‌توانید کارت شبکه اینترنت و لن را انتخاب و ICS را فعال کنید.";
+
+            try
+            {
+                using (ServiceController sc = new ServiceController("SharedAccess"))
+                {
+                    if (sc.Status == ServiceControllerStatus.Running)
+                    {
+                        item.Status = CheckStatus.Ok;
+                        item.StatusDetail = "سرویس SharedAccess در حال اجرا است.";
+                    }
+                    else
+                    {
+                        item.Status = CheckStatus.Warning;
+                        item.StatusDetail = "سرویس SharedAccess متوقف است.";
+                    }
+                }
+            }
+            catch
+            {
+                item.Status = CheckStatus.Warning;
+                item.StatusDetail = "سرویس SharedAccess یافت نشد.";
+            }
+            return item;
+        }
+
+        private static CheckItem CheckInternetConnectivityItem(string title, string desc)
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "internet_check";
+            item.Category = "اینترنت";
+            item.Title = title;
+            item.Description = desc;
+            item.HelpTip = "اگر اینترنت قطع است، Gateway و DNS کارت شبکه را در تب «آی‌پی و اشتراک اینترنت» بررسی کنید.";
+            item.CanAutoFix = false;
+
+            bool ok = SystemInfoService.CheckInternetAccess();
+            item.Status = ok ? CheckStatus.Ok : CheckStatus.Error;
+            item.StatusDetail = ok ? "اتصال به اینترنت برقرار است." : "دسترسی به اینترنت برقرار نیست (پینگ 8.8.8.8 ناموفق).";
+            return item;
+        }
+    }
+}

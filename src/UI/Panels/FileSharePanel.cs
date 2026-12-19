@@ -1,0 +1,293 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
+using Net32.Models;
+using Net32.Services;
+
+namespace Net32.UI.Panels
+{
+    public class FileSharePanel : DoubleBufferedPanel
+    {
+        private TextBox _txtFolder;
+        private TextBox _txtShareName;
+        private CheckBox _chkAllowWrite;
+        private DataGridView _gridShares;
+
+        private TextBox _txtMapUnc;
+        private ComboBox _cbDriveLetter;
+        private TextBox _txtMapUser;
+        private TextBox _txtMapPass;
+
+        public FileSharePanel()
+        {
+            this.Dock = DockStyle.Fill;
+            this.BackColor = Theme.BgMain;
+            this.Padding = new Padding(16);
+            this.AutoScroll = true;
+            this.RightToLeft = RightToLeft.Yes;
+
+            BuildUI();
+            RefreshShares();
+        }
+
+        private void BuildUI()
+        {
+            Panel helpBanner = Theme.CreateHelpBanner(
+                "اشتراک‌گذاری سریع پوشه و اتصال به پوشه سیستم مقابل",
+                "با انتخاب هر پوشه، Net32 هم مجوز شبکه (SMB) و هم مجوز امنیتی پوشه (NTFS) را به صورت خودکار تنظیم می‌کند تا در ویندوز 7، 10 و 11 بدون خطای Access Denied باز شود.");
+
+            // Create Share Card
+            Panel createCard = Theme.CreateCard(14);
+            createCard.Dock = DockStyle.Top;
+            createCard.Height = 140;
+
+            Label lblTitle = new Label
+            {
+                Text = "اشتراک‌گذاری پوشه جدید در شبکه محلی",
+                Font = Theme.FontSubtitle,
+                ForeColor = Theme.Warning,
+                Dock = DockStyle.Top,
+                Height = 26,
+                TextAlign = ContentAlignment.MiddleRight
+            };
+
+            FlowLayoutPanel row1 = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 40,
+                FlowDirection = FlowDirection.RightToLeft,
+                Padding = new Padding(0, 4, 0, 0)
+            };
+
+            _txtFolder = Theme.CreateInput("", 310);
+            _txtFolder.RightToLeft = RightToLeft.No;
+
+            Button btnBrowse = Theme.CreateButton("انتخاب پوشه...", Color.FromArgb(71, 85, 105), 115, 28);
+            btnBrowse.Click += delegate(object s, EventArgs e)
+            {
+                using (FolderBrowserDialog fbd = new FolderBrowserDialog())
+                {
+                    if (fbd.ShowDialog() == DialogResult.OK)
+                    {
+                        _txtFolder.Text = fbd.SelectedPath;
+                        if (string.IsNullOrWhiteSpace(_txtShareName.Text))
+                        {
+                            _txtShareName.Text = Path.GetFileName(fbd.SelectedPath.TrimEnd('\\'));
+                        }
+                    }
+                }
+            };
+
+            _txtShareName = Theme.CreateInput("SharedFiles", 145);
+            _txtShareName.RightToLeft = RightToLeft.No;
+
+            row1.Controls.Add(MakeLbl("مسیر پوشه:"));
+            row1.Controls.Add(_txtFolder);
+            row1.Controls.Add(btnBrowse);
+            row1.Controls.Add(MakeLbl("نام در شبکه:"));
+            row1.Controls.Add(_txtShareName);
+
+            FlowLayoutPanel row2 = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 42,
+                FlowDirection = FlowDirection.RightToLeft,
+                Padding = new Padding(0, 6, 0, 0)
+            };
+
+            _chkAllowWrite = new CheckBox
+            {
+                Text = "اجازه ویرایش و کپی فایل توسط دیگران (Read / Write)",
+                Checked = true,
+                ForeColor = Theme.TextPrimary,
+                Font = Theme.FontBody,
+                AutoSize = true,
+                Padding = new Padding(6, 4, 6, 0)
+            };
+
+            Button btnCreateShare = Theme.CreateButton("✔ اشتراک‌گذاری پوشه", Theme.Success, 175, 32);
+            btnCreateShare.Click += delegate(object s, EventArgs e)
+            {
+                string msg;
+                bool ok = ShareService.CreateShare(_txtFolder.Text.Trim(), _txtShareName.Text.Trim(), _chkAllowWrite.Checked, out msg);
+                MessageBox.Show(msg, ok ? "موفق" : "خطا", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+                RefreshShares();
+            };
+
+            row2.Controls.Add(btnCreateShare);
+            row2.Controls.Add(_chkAllowWrite);
+
+            createCard.Controls.Add(row2);
+            createCard.Controls.Add(row1);
+            createCard.Controls.Add(lblTitle);
+
+            // Existing Shares Grid Card
+            Panel listCard = Theme.CreateCard(12);
+            listCard.Dock = DockStyle.Top;
+            listCard.Height = 195;
+
+            Panel listToolbar = new Panel { Dock = DockStyle.Top, Height = 36 };
+            Label lblList = new Label
+            {
+                Text = "پوشه‌های به اشتراک گذاشته شده روی این سیستم",
+                Font = Theme.FontSubtitle,
+                ForeColor = Theme.TextPrimary,
+                Dock = DockStyle.Right,
+                Width = 300,
+                TextAlign = ContentAlignment.MiddleRight
+            };
+
+            Button btnCopyUnc = Theme.CreateButton("📋 کپی آدرس شبکه", Theme.Accent, 130, 28);
+            btnCopyUnc.Dock = DockStyle.Left;
+            btnCopyUnc.Click += delegate(object s, EventArgs e)
+            {
+                if (_gridShares.SelectedRows.Count > 0)
+                {
+                    string unc = Convert.ToString(_gridShares.SelectedRows[0].Cells[2].Value);
+                    if (!string.IsNullOrEmpty(unc))
+                    {
+                        Clipboard.SetText(unc);
+                        MessageBox.Show("مسیر کپی شد: " + unc, "کپی شد", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                }
+            };
+
+            Panel g1 = new Panel { Dock = DockStyle.Left, Width = 6 };
+            Button btnRemove = Theme.CreateButton("🗑 حذف اشتراک", Theme.Danger, 115, 28);
+            btnRemove.Dock = DockStyle.Left;
+            btnRemove.Click += delegate(object s, EventArgs e)
+            {
+                if (_gridShares.SelectedRows.Count > 0)
+                {
+                    string name = Convert.ToString(_gridShares.SelectedRows[0].Cells[0].Value);
+                    string msg;
+                    ShareService.RemoveShare(name, out msg);
+                    MessageBox.Show(msg, "حذف اشتراک", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    RefreshShares();
+                }
+            };
+
+            listToolbar.Controls.Add(lblList);
+            listToolbar.Controls.Add(btnRemove);
+            listToolbar.Controls.Add(g1);
+            listToolbar.Controls.Add(btnCopyUnc);
+
+            _gridShares = new DataGridView { Dock = DockStyle.Fill };
+            Theme.StyleDataGrid(_gridShares);
+            _gridShares.Columns.Add("Name", "نام اشتراک");
+            _gridShares.Columns.Add("Path", "مسیر روی دیسک");
+            _gridShares.Columns.Add("Unc", "آدرس دسترسی در شبکه");
+
+            listCard.Controls.Add(_gridShares);
+            listCard.Controls.Add(listToolbar);
+
+            // Map Network Drive Card
+            Panel mapCard = Theme.CreateCard(14);
+            mapCard.Dock = DockStyle.Top;
+            mapCard.Height = 135;
+
+            Label lblMapTitle = new Label
+            {
+                Text = "اتصال به پوشه اشتراکی سیستم مقابل (Map Network Drive)",
+                Font = Theme.FontSubtitle,
+                ForeColor = Theme.AccentHover,
+                Dock = DockStyle.Top,
+                Height = 26,
+                TextAlign = ContentAlignment.MiddleRight
+            };
+
+            FlowLayoutPanel mapRow1 = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 40,
+                FlowDirection = FlowDirection.RightToLeft,
+                Padding = new Padding(0, 4, 0, 0)
+            };
+
+            _cbDriveLetter = Theme.CreateCombo(65);
+            for (char c = 'Z'; c >= 'M'; c--) _cbDriveLetter.Items.Add(c + ":");
+            _cbDriveLetter.SelectedIndex = 0;
+
+            _txtMapUnc = Theme.CreateInput(@"\\192.168.137.1\SharedFiles", 240);
+            _txtMapUnc.RightToLeft = RightToLeft.No;
+            _txtMapUser = Theme.CreateInput("", 110); _txtMapUser.RightToLeft = RightToLeft.No;
+            _txtMapPass = Theme.CreateInput("", 110); _txtMapPass.RightToLeft = RightToLeft.No; _txtMapPass.UseSystemPasswordChar = true;
+
+            mapRow1.Controls.Add(MakeLbl("درایو:"));
+            mapRow1.Controls.Add(_cbDriveLetter);
+            mapRow1.Controls.Add(MakeLbl("آدرس شبکه:"));
+            mapRow1.Controls.Add(_txtMapUnc);
+            mapRow1.Controls.Add(MakeLbl("نام کاربری (اختیاری):"));
+            mapRow1.Controls.Add(_txtMapUser);
+
+            FlowLayoutPanel mapRow2 = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 40,
+                FlowDirection = FlowDirection.RightToLeft,
+                Padding = new Padding(0, 4, 0, 0)
+            };
+
+            Button btnMap = Theme.CreateButton("🔗 اتصال به عنوان درایو شبکه", Theme.Accent, 200, 32);
+            btnMap.Click += delegate(object s, EventArgs e)
+            {
+                string msg;
+                bool ok = ShareService.MapNetworkDrive(
+                    _cbDriveLetter.SelectedItem.ToString(),
+                    _txtMapUnc.Text.Trim(),
+                    _txtMapUser.Text.Trim(),
+                    _txtMapPass.Text,
+                    out msg);
+                MessageBox.Show(msg, ok ? "موفق" : "خطا", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+            };
+
+            Button btnOpenDirect = Theme.CreateButton("📂 باز کردن مستقیم در Explorer", Color.FromArgb(71, 85, 105), 195, 32);
+            btnOpenDirect.Click += delegate(object s, EventArgs e)
+            {
+                ShareService.OpenUncInExplorer(_txtMapUnc.Text.Trim());
+            };
+
+            mapRow2.Controls.Add(MakeLbl("رمز عبور (اختیاری):"));
+            mapRow2.Controls.Add(_txtMapPass);
+            mapRow2.Controls.Add(btnMap);
+            mapRow2.Controls.Add(btnOpenDirect);
+
+            mapCard.Controls.Add(mapRow2);
+            mapCard.Controls.Add(mapRow1);
+            mapCard.Controls.Add(lblMapTitle);
+
+            this.Controls.Add(mapCard);
+            this.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 10 });
+            this.Controls.Add(listCard);
+            this.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 10 });
+            this.Controls.Add(createCard);
+            this.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 10 });
+            this.Controls.Add(helpBanner);
+        }
+
+        private Label MakeLbl(string text)
+        {
+            return new Label
+            {
+                Text = text,
+                Font = Theme.FontSmall,
+                ForeColor = Theme.TextSecondary,
+                AutoSize = true,
+                Padding = new Padding(4, 6, 4, 0)
+            };
+        }
+
+        public void RefreshShares()
+        {
+            _gridShares.Rows.Clear();
+            string ip = SystemInfoService.GetPrimaryLocalIp();
+            List<ShareInfo> shares = ShareService.GetShares();
+            foreach (ShareInfo s in shares)
+            {
+                _gridShares.Rows.Add(s.Name, s.Path, string.Format("\\\\{0}\\{1}", ip, s.Name));
+            }
+        }
+    }
+}
