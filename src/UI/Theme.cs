@@ -138,11 +138,7 @@ namespace Net32.UI
 
         public static ComboBox CreateCombo(int width)
         {
-            ComboBox cb = new ComboBox();
-            cb.BackColor = BgInput;
-            cb.ForeColor = TextPrimary;
-            cb.FlatStyle = FlatStyle.Flat;
-            cb.DropDownStyle = ComboBoxStyle.DropDownList;
+            DarkComboBox cb = new DarkComboBox();
             cb.Font = FontBody;
             cb.Width = width;
             return cb;
@@ -412,6 +408,39 @@ namespace Net32.UI
             Color txtColor = IsActive ? Color.White : (_hover ? Theme.TextPrimary : Theme.TextSecondary);
             Font f = IsActive ? Theme.FontBodyBold : Theme.FontSmall;
             TextRenderer.DrawText(pevent.Graphics, this.Text, f, textRect, txtColor, flags);
+        }
+    }
+
+    public class DarkComboBox : ComboBox
+    {
+        public DarkComboBox()
+        {
+            this.DrawMode = DrawMode.OwnerDrawFixed;
+            this.DropDownStyle = ComboBoxStyle.DropDownList;
+            this.FlatStyle = FlatStyle.Flat;
+            this.BackColor = Theme.BgInput;
+            this.ForeColor = Theme.TextPrimary;
+            this.ItemHeight = 24;
+            this.RightToLeft = RightToLeft.Yes;
+        }
+
+        protected override void OnDrawItem(DrawItemEventArgs e)
+        {
+            if (e.Index < 0) return;
+            bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            Color bg = selected ? Theme.Accent : Theme.BgCard;
+            Color fg = selected ? Color.White : Theme.TextPrimary;
+
+            using (SolidBrush b = new SolidBrush(bg))
+            {
+                e.Graphics.FillRectangle(b, e.Bounds);
+            }
+
+            string text = this.GetItemText(this.Items[e.Index]);
+            Rectangle r = new Rectangle(e.Bounds.X + 6, e.Bounds.Y, e.Bounds.Width - 12, e.Bounds.Height);
+            TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+            if (this.RightToLeft == RightToLeft.Yes) flags |= TextFormatFlags.Right | TextFormatFlags.RightToLeft;
+            TextRenderer.DrawText(e.Graphics, text, this.Font, r, fg, flags);
         }
     }
 }

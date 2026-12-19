@@ -284,23 +284,49 @@ namespace Net32.UI.Panels
 
             _gridNodes = new DataGridView { Dock = DockStyle.Fill };
             Theme.StyleDataGrid(_gridNodes);
+            _gridNodes.ReadOnly = false;
+            _gridNodes.EditMode = DataGridViewEditMode.EditOnEnter;
             _gridNodes.Columns.Add("Num", "#");
-            _gridNodes.Columns.Add("Label", "نام سیستم / فایل");
-            _gridNodes.Columns.Add("Role", "نقش");
-            _gridNodes.Columns.Add("Link", "اتصال (دبل‌کلیک برای تغییر)");
-            _gridNodes.Columns.Add("Ip", "آی‌پی اختصاصی");
-            _gridNodes.Columns.Add("Gw", "Gateway");
-            _gridNodes.Columns.Add("Wg", "Workgroup");
+            _gridNodes.Columns.Add("Label", "نام سیستم (قابل ویرایش)");
+            _gridNodes.Columns.Add("Role", "نقش (دبل‌کلیک)");
+            _gridNodes.Columns.Add("Link", "اتصال (دبل‌کلیک)");
+            _gridNodes.Columns.Add("Ip", "آی‌پی (قابل ویرایش)");
+            _gridNodes.Columns.Add("Gw", "Gateway (قابل ویرایش)");
+            _gridNodes.Columns.Add("Wg", "Workgroup (قابل ویرایش)");
+            _gridNodes.Columns[0].ReadOnly = true;
+            _gridNodes.Columns[2].ReadOnly = true;
+            _gridNodes.Columns[3].ReadOnly = true;
             _gridNodes.Columns[0].FillWeight = 6;
             _gridNodes.Columns[1].FillWeight = 22;
             _gridNodes.Columns[2].FillWeight = 14;
-            _gridNodes.Columns[3].FillWeight = 16;
+            _gridNodes.Columns[3].FillWeight = 14;
             _gridNodes.Columns[4].FillWeight = 16;
-            _gridNodes.Columns[5].FillWeight = 14;
-            _gridNodes.Columns[6].FillWeight = 12;
+            _gridNodes.Columns[5].FillWeight = 15;
+            _gridNodes.Columns[6].FillWeight = 13;
             _gridNodes.CellDoubleClick += delegate(object s, DataGridViewCellEventArgs e)
             {
-                if (e.RowIndex >= 0) ToggleNodeConnectionType(e.RowIndex);
+                if (e.RowIndex < 0 || e.RowIndex >= _currentPlan.Count) return;
+                if (e.ColumnIndex == 3)
+                {
+                    ToggleNodeConnectionType(e.RowIndex);
+                }
+                else if (e.ColumnIndex == 2)
+                {
+                    _currentPlan[e.RowIndex].IsServer = !_currentPlan[e.RowIndex].IsServer;
+                    _currentPlan[e.RowIndex].Scenario = _currentPlan[e.RowIndex].IsServer ? ScenarioType.Server : ScenarioType.Client;
+                    BindPlanGridAndCanvas((ConnectionTopology)_cbTopology.SelectedIndex);
+                }
+            };
+            _gridNodes.CellEndEdit += delegate(object s, DataGridViewCellEventArgs e)
+            {
+                if (e.RowIndex < 0 || e.RowIndex >= _currentPlan.Count) return;
+                NodeProfile node = _currentPlan[e.RowIndex];
+                string val = Convert.ToString(_gridNodes.Rows[e.RowIndex].Cells[e.ColumnIndex].Value ?? "").Trim();
+                if (e.ColumnIndex == 1 && !string.IsNullOrEmpty(val)) node.NodeLabel = val;
+                else if (e.ColumnIndex == 4 && !string.IsNullOrEmpty(val)) node.AssignedIp = val;
+                else if (e.ColumnIndex == 5) node.Gateway = (val == "-") ? "" : val;
+                else if (e.ColumnIndex == 6 && !string.IsNullOrEmpty(val)) node.Workgroup = val;
+                _canvas.Invalidate();
             };
             _gridNodes.SelectionChanged += delegate
             {
@@ -643,9 +669,11 @@ namespace Net32.UI.Panels
                         g.DrawPath(nbPen, np);
                 }
 
-                string iconTitle = (n.IsServer ? "🖥 " : "💻 ") + "PC-" + n.NodeNumber.ToString("00");
+                string shortName = !string.IsNullOrEmpty(n.NodeLabel) ? n.NodeLabel : ("PC-" + n.NodeNumber.ToString("00"));
+                if (shortName.Length > 12) shortName = shortName.Substring(0, 12);
+                string iconTitle = (n.IsServer ? "🖥 " : "💻 ") + shortName;
                 TextRenderer.DrawText(g, iconTitle, Theme.FontBodyBold, new Rectangle(nodeRect.X + 2, nodeRect.Y + 6, nodeRect.Width - 4, 20),
-                    n.IsServer ? Theme.Success : Theme.TextPrimary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    n.IsServer ? Theme.Success : Theme.TextPrimary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
                 TextRenderer.DrawText(g, n.AssignedIp, Theme.FontSmall, new Rectangle(nodeRect.X + 2, nodeRect.Y + 26, nodeRect.Width - 4, 18),
                     Theme.AccentHover, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
