@@ -23,7 +23,7 @@ namespace Net32.UI
         private Label _lblHeaderRole;
 
         private readonly Dictionary<string, Control> _panels = new Dictionary<string, Control>();
-        private readonly Dictionary<string, Button> _navButtons = new Dictionary<string, Button>();
+        private readonly Dictionary<string, NavPillButton> _navButtons = new Dictionary<string, NavPillButton>();
 
         private DashboardPanel _dashboardPanel;
         private TabGroupPanel _connectGroup;
@@ -53,6 +53,7 @@ namespace Net32.UI
             this.StartPosition = FormStartPosition.CenterScreen;
             this.BackColor = Theme.BgMain;
             this.ForeColor = Theme.TextPrimary;
+            this.Font = Theme.FontBody;
             this.Icon = IconGenerator.CreateAppIcon();
 
             BuildLayout();
@@ -101,21 +102,21 @@ namespace Net32.UI
             Label lblBrand = new Label
             {
                 Text = "Net32",
-                Font = new Font("Tahoma", 14.5F, FontStyle.Bold),
+                Font = FontLoader.CreateFont(14.5F, FontStyle.Bold),
                 ForeColor = Theme.AccentHover,
                 BackColor = Color.Transparent,
-                Location = new Point(6, 11),
-                Size = new Size(122, 26),
+                Location = new Point(6, 10),
+                Size = new Size(122, 28),
                 TextAlign = ContentAlignment.MiddleRight
             };
             Label lblBrandSub = new Label
             {
                 Text = "دستیار هوشمند شبکه",
-                Font = new Font("Tahoma", 7.8F),
+                Font = FontLoader.CreateFont(7.8F, FontStyle.Regular),
                 ForeColor = Theme.TextSecondary,
                 BackColor = Color.Transparent,
-                Location = new Point(6, 36),
-                Size = new Size(122, 18),
+                Location = new Point(6, 37),
+                Size = new Size(122, 20),
                 TextAlign = ContentAlignment.MiddleRight
             };
             brandBox.Controls.Add(lblBrand);
@@ -225,19 +226,10 @@ namespace Net32.UI
 
         private void AddNavButton(Panel parent, string key, string text)
         {
-            Button btn = new Button();
+            NavPillButton btn = new NavPillButton();
             btn.Text = text;
             btn.Dock = DockStyle.Top;
-            btn.Height = 38;
-            btn.FlatStyle = FlatStyle.Flat;
-            btn.FlatAppearance.BorderSize = 0;
-            btn.BackColor = Theme.BgSidebar;
-            btn.ForeColor = Theme.TextPrimary;
-            btn.Font = Theme.FontSmall;
-            btn.TextAlign = ContentAlignment.MiddleRight;
-            btn.Padding = new Padding(0, 0, 10, 0);
-            btn.RightToLeft = RightToLeft.Yes;
-            btn.Cursor = Cursors.Hand;
+            btn.Height = 42;
             btn.Click += delegate(object s, EventArgs e) { NavigateTo(key); };
 
             _navButtons[key] = btn;
@@ -318,12 +310,10 @@ namespace Net32.UI
                 kv.Value.Visible = (kv.Key == mainKey);
             }
 
-            foreach (KeyValuePair<string, Button> kv in _navButtons)
+            foreach (KeyValuePair<string, NavPillButton> kv in _navButtons)
             {
-                bool active = (kv.Key == mainKey);
-                kv.Value.BackColor = active ? Theme.Accent : Theme.BgSidebar;
-                kv.Value.ForeColor = Color.White;
-                kv.Value.Font = active ? Theme.FontBodyBold : Theme.FontSmall;
+                kv.Value.IsActive = (kv.Key == mainKey);
+                kv.Value.Invalidate();
             }
 
             if (mainKey == "dashboard") _dashboardPanel.RefreshSystemSummary();

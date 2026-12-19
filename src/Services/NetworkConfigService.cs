@@ -373,8 +373,205 @@ namespace Net32.Services
                         sb.AppendLine(svc + ": " + (ok ? "فعال شد ✔" : "در دسترس نیست / خطا"));
                     }
                     break;
+                case "optimize":
+                    sb.AppendLine(OptimizeNetworkPerformance());
+                    break;
+                case "dnsbench":
+                    sb.AppendLine(BenchmarkDnsServers());
+                    break;
+                case "lanscan":
+                    sb.AppendLine(ScanLocalSubnetDevices());
+                    break;
+                case "ports":
+                    sb.AppendLine("=== پورت‌های مهم شبکه و اتصال‌های فعال ===");
+                    sb.AppendLine("SMB (445): " + (SystemInfoService.IsTcpPortOpen("127.0.0.1", 445, 500) ? "باز ✔" : "بسته ✖"));
+                    sb.AppendLine("Net32 Control (43233): " + (SystemInfoService.IsTcpPortOpen("127.0.0.1", 43233, 500) ? "باز ✔" : "بسته ✖"));
+                    sb.AppendLine("Net32 File Transfer (43234): " + (SystemInfoService.IsTcpPortOpen("127.0.0.1", 43234, 500) ? "باز ✔" : "بسته ✖"));
+                    sb.AppendLine(CommandRunner.Run("netstat", "-an -p TCP").StdOut);
+                    break;
             }
             return sb.ToString().Trim();
+        }
+
+        public static string OptimizeNetworkPerformance()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("🚀 شروع بهینه‌سازی سرعت انتقال، پینگ و پایداری شبکه (Win 7-11)...");
+
+            // 1. TCP Auto-Tuning & Receive Side Scaling (RSS)
+            CommandRunner.Run("netsh", "int tcp set global autotuninglevel=normal");
+            CommandRunner.Run("netsh", "int tcp set global rss=enabled");
+            CommandRunner.Run("netsh", "int tcp set global chimney=disabled");
+            sb.AppendLine("✔ تنظیمات TCP Auto-Tuning و RSS برای حداکثر سرعت لن و اینترنت بهینه شد.");
+
+            // 2. Remove Windows 10-packet/ms Network Throttling cap
+            try
+            {
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile"))
+                {
+                    if (k != null)
+                    {
+                        k.SetValue("NetworkThrottlingIndex", unchecked((int)0xFFFFFFFF), Microsoft.Win32.RegistryValueKind.DWord);
+                        k.SetValue("SystemResponsiveness", 0, Microsoft.Win32.RegistryValueKind.DWord);
+                    }
+                }
+                sb.AppendLine("✔ محدودیت مصنوعی سرعت شبکه ویندوز (NetworkThrottlingIndex) حذف شد.");
+            }
+            catch (Exception ex)
+            {
+                sb.AppendLine("⚠ تنظیم SystemProfile: " + ex.Message);
+            }
+
+            // 3. Disable Nagle's algorithm on active TCP/IP interfaces for lower ping & snappier SMB
+            try
+            {
+                int ifaceCount = 0;
+                using (Microsoft.Win32.RegistryKey ifaces = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces", true))
+                {
+                    if (ifaces != null)
+                    {
+                        foreach (string sub in ifaces.GetSubKeyNames())
+                        {
+                            using (Microsoft.Win32.RegistryKey sk = ifaces.OpenSubKey(sub, true))
+                            {
+                                if (sk == null) continue;
+                                object ip = sk.GetValue("DhcpIPAddress") ?? sk.GetValue("IPAddress");
+                                if (ip != null && !string.IsNullOrEmpty(ip.ToString()))
+                                {
+                                    sk.SetValue("TcpAckFrequency", 1, Microsoft.Win32.RegistryValueKind.DWord);
+                                    sk.SetValue("TCPNoDelay", 1, Microsoft.Win32.RegistryValueKind.DWord);
+                                    ifaceCount++;
+                                }
+                            }
+                        }
+                    }
+                }
+                sb.AppendLine(string.Format("✔ الگوریتم Nagle (تأخیر بسته) روی {0} کارت شبکه فعال بهینه شد (کاهش پینگ).", ifaceCount));
+            }
+            catch (Exception ex)
+            {
+                sb.AppendLine("⚠ بهینه‌سازی Nagle: " + ex.Message);
+            }
+
+            // 4. Clean stale caches
+            CommandRunner.Run("ipconfig", "/flushdns");
+            CommandRunner.Run("nbtstat", "-R");
+            CommandRunner.Run("netsh", "interface ip delete arpcache");
+            sb.AppendLine("✔ کش‌های قدیمی DNS، NetBIOS و ARP پاک‌سازی شدند.");
+            sb.AppendLine("🎉 بهینه‌سازی شبکه با موفقیت انجام شد!");
+            return sb.ToString();
+        }
+
+        public static string BenchmarkDnsServers()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("⚡ تست پینگ سرورهای DNS معتبر (به ترتیب سرعت):");
+            sb.AppendLine("────────────────────────────────────────────────");
+
+            string[][] servers = new string[][]
+            {
+                new string[] { "Cloudflare", "1.1.1.1" },
+                new string[] { "Google DNS", "8.8.8.8" },
+                new string[] { "Quad9", "9.9.9.9" },
+                new string[] { "Shecan (شکن)", "178.22.122.100" },
+                new string[] { "403.online", "10.202.10.202" },
+                new string[] { "Electro", "78.157.42.100" },
+                new string[] { "Radar Game", "10.202.10.10" }
+            };
+
+            string bestName = "";
+            string bestIp = "";
+            long bestMs = long.MaxValue;
+
+            foreach (string[] srv in servers)
+            {
+                try
+                {
+                    using (Ping p = new Ping())
+                    {
+                        PingReply r = p.Send(srv[1], 1800);
+                        if (r != null && r.Status == IPStatus.Success)
+                        {
+                            sb.AppendLine(string.Format("  ✔ {0,-16} ({1,-15})  ->  {2} ms", srv[0], srv[1], r.RoundtripTime));
+                            if (r.RoundtripTime < bestMs)
+                            {
+                                bestMs = r.RoundtripTime;
+                                bestName = srv[0];
+                                bestIp = srv[1];
+                            }
+                        }
+                        else
+                        {
+                            sb.AppendLine(string.Format("  ✖ {0,-16} ({1,-15})  ->  Timeout", srv[0], srv[1]));
+                        }
+                    }
+                }
+                catch
+                {
+                    sb.AppendLine(string.Format("  ✖ {0,-16} ({1,-15})  ->  خطا", srv[0], srv[1]));
+                }
+            }
+
+            if (!string.IsNullOrEmpty(bestIp))
+            {
+                sb.AppendLine();
+                sb.AppendLine(string.Format("🏆 سریع‌ترین DNS فعلی برای اینترنت شما: {0} ({1}) با پینگ {2}ms", bestName, bestIp, bestMs));
+            }
+            return sb.ToString();
+        }
+
+        public static string ScanLocalSubnetDevices()
+        {
+            StringBuilder sb = new StringBuilder();
+            string localIp = SystemInfoService.GetPrimaryLocalIp();
+            int lastDot = localIp.LastIndexOf('.');
+            if (lastDot <= 0)
+                return "آی‌پی معتبر شبکه محلی یافت نشد.";
+
+            string prefix = localIp.Substring(0, lastDot);
+            sb.AppendLine(string.Format("🔎 اسکن سریع دستگاه‌های فعال در رنج {0}.1 تا {0}.254 ...", prefix));
+
+            List<string> found = new List<string>();
+            object lockObj = new object();
+            System.Threading.CountdownEvent cde = new System.Threading.CountdownEvent(254);
+
+            for (int i = 1; i <= 254; i++)
+            {
+                string ip = prefix + "." + i;
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate(object state)
+                {
+                    string targetIp = (string)state;
+                    try
+                    {
+                        using (Ping p = new Ping())
+                        {
+                            PingReply r = p.Send(targetIp, 350);
+                            if (r != null && r.Status == IPStatus.Success)
+                            {
+                                string host = "";
+                                try
+                                {
+                                    System.Net.IPHostEntry he = System.Net.Dns.GetHostEntry(targetIp);
+                                    if (he != null) host = he.HostName;
+                                }
+                                catch { }
+
+                                string line = string.Format("  🟢 {0,-15}  |  {1,3} ms  |  {2}",
+                                    targetIp, r.RoundtripTime, string.IsNullOrEmpty(host) ? "(دستگاه شبکه)" : host);
+                                lock (lockObj) { found.Add(line); }
+                            }
+                        }
+                    }
+                    catch { }
+                    finally { cde.Signal(); }
+                }, ip);
+            }
+
+            cde.Wait(12000);
+            found.Sort();
+            foreach (string line in found) sb.AppendLine(line);
+            sb.AppendLine(string.Format("✔ جمع کل دستگاه‌های پاسخ‌گو در شبکه محلی: {0} دستگاه", found.Count));
+            return sb.ToString();
         }
 
         public static bool StartWifiHostedNetwork(string ssid, string password, out string message)

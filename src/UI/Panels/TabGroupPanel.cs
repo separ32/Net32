@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace Net32.UI.Panels
@@ -10,7 +11,56 @@ namespace Net32.UI.Panels
         private readonly Panel _tabBar;
         private readonly Panel _bodyHost;
         private readonly Dictionary<string, Control> _views = new Dictionary<string, Control>();
-        private readonly Dictionary<string, Button> _buttons = new Dictionary<string, Button>();
+        private readonly Dictionary<string, PillTabButton> _buttons = new Dictionary<string, PillTabButton>();
+
+        private class PillTabButton : Button
+        {
+            public bool IsActive { get; set; }
+            private bool _hover;
+
+            public PillTabButton()
+            {
+                this.FlatStyle = FlatStyle.Flat;
+                this.FlatAppearance.BorderSize = 0;
+                this.DoubleBuffered = true;
+                this.Cursor = Cursors.Hand;
+                this.RightToLeft = RightToLeft.Yes;
+                this.SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            }
+
+            protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+            protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+
+            protected override void OnPaint(PaintEventArgs pevent)
+            {
+                pevent.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (SolidBrush bg = new SolidBrush(Color.FromArgb(15, 22, 41)))
+                {
+                    pevent.Graphics.FillRectangle(bg, this.ClientRectangle);
+                }
+
+                Rectangle r = new Rectangle(1, 2, this.Width - 3, this.Height - 5);
+                using (GraphicsPath p = IconGenerator.RoundedRect(r, 9))
+                {
+                    if (IsActive)
+                    {
+                        using (LinearGradientBrush g = new LinearGradientBrush(r, Theme.Accent, Theme.Indigo, 0f))
+                            pevent.Graphics.FillPath(g, p);
+                    }
+                    else
+                    {
+                        using (SolidBrush b = new SolidBrush(_hover ? Theme.BgCardHover : Theme.BgCard))
+                            pevent.Graphics.FillPath(b, p);
+                        using (Pen border = new Pen(Theme.Border, 1))
+                            pevent.Graphics.DrawPath(border, p);
+                    }
+                }
+
+                TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.RightToLeft | TextFormatFlags.EndEllipsis;
+                Color col = IsActive ? Color.White : (_hover ? Theme.TextPrimary : Theme.TextSecondary);
+                TextRenderer.DrawText(pevent.Graphics, this.Text, IsActive ? Theme.FontBodyBold : Theme.FontSmall, r, col, flags);
+            }
+        }
 
         public TabGroupPanel()
         {
@@ -21,8 +71,8 @@ namespace Net32.UI.Panels
             _tabBar = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 42,
-                BackColor = Color.FromArgb(17, 25, 44),
+                Height = 46,
+                BackColor = Color.FromArgb(15, 22, 41),
                 Padding = new Padding(14, 6, 14, 6)
             };
 
@@ -38,22 +88,15 @@ namespace Net32.UI.Panels
 
         public void AddSubTab(string key, string title, Control control)
         {
-            Button btn = new Button
+            PillTabButton btn = new PillTabButton
             {
                 Text = title,
                 Dock = DockStyle.Right,
-                Width = 152,
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Theme.BgCard,
-                ForeColor = Theme.TextSecondary,
-                Font = Theme.FontSmall,
-                Cursor = Cursors.Hand,
-                RightToLeft = RightToLeft.Yes
+                Width = 158
             };
-            btn.FlatAppearance.BorderSize = 0;
             btn.Click += delegate(object s, EventArgs e) { SelectSubTab(key); };
 
-            Panel spacer = new Panel { Dock = DockStyle.Right, Width = 6, BackColor = Color.Transparent };
+            Panel spacer = new Panel { Dock = DockStyle.Right, Width = 8, BackColor = Color.Transparent };
 
             _tabBar.Controls.Add(spacer);
             _tabBar.Controls.Add(btn);
@@ -77,12 +120,10 @@ namespace Net32.UI.Panels
             {
                 kv.Value.Visible = (kv.Key == key);
             }
-            foreach (KeyValuePair<string, Button> kv in _buttons)
+            foreach (KeyValuePair<string, PillTabButton> kv in _buttons)
             {
-                bool active = (kv.Key == key);
-                kv.Value.BackColor = active ? Theme.Accent : Theme.BgCard;
-                kv.Value.ForeColor = active ? Color.White : Theme.TextSecondary;
-                kv.Value.Font = active ? Theme.FontBodyBold : Theme.FontSmall;
+                kv.Value.IsActive = (kv.Key == key);
+                kv.Value.Invalidate();
             }
         }
     }

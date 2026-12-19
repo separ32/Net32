@@ -18,6 +18,8 @@ if (-not (Test-Path $outDir)) {
 }
 $manifest = Join-Path $PSScriptRoot "app.manifest"
 $iconFile = Join-Path $PSScriptRoot "assets\net32.ico"
+$fontReg = Join-Path $PSScriptRoot "assets\fonts\Vazirmatn-Regular.ttf"
+$fontBold = Join-Path $PSScriptRoot "assets\fonts\Vazirmatn-Bold.ttf"
 $sources = Get-ChildItem -Path (Join-Path $PSScriptRoot "src") -Filter "*.cs" -Recurse | ForEach-Object { $_.FullName }
 
 $argsList = @(
@@ -28,6 +30,8 @@ $argsList = @(
     "/utf8output",
     "/win32manifest:$manifest",
     "/win32icon:$iconFile",
+    "/resource:$fontReg,Net32.Fonts.Vazirmatn-Regular.ttf",
+    "/resource:$fontBold,Net32.Fonts.Vazirmatn-Bold.ttf",
     "/out:$outExe",
     "/r:System.dll",
     "/r:System.Core.dll",

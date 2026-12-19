@@ -50,6 +50,12 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="app.manifest" />
+    <EmbeddedResource Include="assets\fonts\Vazirmatn-Regular.ttf">
+      <LogicalName>Net32.Fonts.Vazirmatn-Regular.ttf</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="assets\fonts\Vazirmatn-Bold.ttf">
+      <LogicalName>Net32.Fonts.Vazirmatn-Bold.ttf</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

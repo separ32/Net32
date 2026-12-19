@@ -67,6 +67,7 @@ namespace Net32.UI
             this.MinimizeBox = false;
             this.BackColor = Theme.BgMain;
             this.ForeColor = Theme.TextPrimary;
+            this.Font = Theme.FontBody;
             this.RightToLeft = RightToLeft.Yes;
             this.Icon = IconGenerator.CreateAppIcon();
 
