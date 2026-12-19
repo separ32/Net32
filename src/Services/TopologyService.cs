@@ -34,6 +34,8 @@ namespace Net32.Services
                 node.IsServer = isServer;
                 node.NodeLabel = isServer ? "PC-01_Server" : string.Format("PC-{0:00}_Client", i);
                 node.Topology = req.Topology;
+                node.UseWireless = (req.Topology == ConnectionTopology.WifiToWifi) ||
+                                   (req.Topology == ConnectionTopology.LanAndWifi && !isServer && ((i - 1) % 2 == 1));
                 node.IpMode = req.IpMode;
                 node.Workgroup = wg;
                 node.PrimaryDns = dns1;
@@ -130,7 +132,8 @@ namespace Net32.Services
 
             summary.AppendLine("How to apply on each computer / نحوه اجرا روی هر کامپیوتر:");
             summary.AppendLine("1. Copy PC-XX_Client_Setup.exe to that PC and double-click it (zero installation needed!).");
-            summary.AppendLine("2. Or import PC-XX_Client.net32.json directly inside Net32.");
+            summary.AppendLine("2. Or import PC-XX_Client.net32.json directly inside Net32 GUI.");
+            summary.AppendLine("3. Or run headlessly from CMD/PowerShell:  Net32.exe --apply \"PC-XX_Client.net32.json\"");
 
             string summaryPath = Path.Combine(outputDirectory, "Topology_Map_Summary.txt");
             File.WriteAllText(summaryPath, summary.ToString(), Encoding.UTF8);
@@ -234,12 +237,24 @@ namespace Net32.Services
             appConfig.FirstRunCompleted = true;
             appConfig.Save();
 
-            // 3. Apply IP / DHCP on chosen adapter
+            // 3. Apply IP / DHCP on chosen adapter (respecting per-PC LAN vs Wi-Fi preference!)
             string targetAdapter = adapterName;
             if (string.IsNullOrEmpty(targetAdapter))
             {
-                AdapterInfo p = DiagnosticsService.FindPrimaryPhysicalAdapter();
-                if (p != null) targetAdapter = p.Name;
+                List<AdapterInfo> allAdapters = NetworkConfigService.GetNetworkAdapters();
+                foreach (AdapterInfo a in allAdapters)
+                {
+                    if (a.Status == "متصل" && a.IsWireless == profile.UseWireless)
+                    {
+                        targetAdapter = a.Name;
+                        break;
+                    }
+                }
+                if (string.IsNullOrEmpty(targetAdapter))
+                {
+                    AdapterInfo p = DiagnosticsService.FindPrimaryPhysicalAdapter();
+                    if (p != null) targetAdapter = p.Name;
+                }
             }
 
             if (!string.IsNullOrEmpty(targetAdapter))
@@ -412,9 +427,10 @@ namespace Net32.Services
             cs.AppendLine("      string wg = \"" + Esc(node.Workgroup) + "\";");
             cs.AppendLine("      string srvIp = \"" + Esc(node.ServerIp) + "\";");
             cs.AppendLine("      bool isStatic = " + (node.IpMode == IpModePreference.StaticRange ? "true" : "false") + ";");
-            cs.AppendLine("      if (MessageBox.Show(\"تنظیم خودکار سیستم \" + label + \"\\n• آی‌پی: \" + assignedIp + \"\\n• Gateway: \" + gw + \"\\n• Workgroup: \" + wg + \"\\n• فایروال، SMB ویندوز ۷ تا ۱۱ و سرویس‌های شبکه\\n\\nآیا عملیات شروع شود؟\", \"Net32 Auto Setup - \" + label, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;");
+            cs.AppendLine("      bool preferWifi = " + (node.UseWireless ? "true" : "false") + ";");
+            cs.AppendLine("      if (MessageBox.Show(\"تنظیم خودکار سیستم \" + label + \"\\n• نوع اتصال: \" + (preferWifi ? \"Wi-Fi\" : \"LAN\") + \"\\n• آی‌پی: \" + assignedIp + \"\\n• Gateway: \" + gw + \"\\n• Workgroup: \" + wg + \"\\n• فایروال، SMB ویندوز ۷ تا ۱۱ و سرویس‌های شبکه\\n\\nآیا عملیات شروع شود؟\", \"Net32 Auto Setup - \" + label, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;");
             cs.AppendLine("      StringBuilder log = new StringBuilder();");
-            cs.AppendLine("      string adapter = FindAdapter();");
+            cs.AppendLine("      string adapter = FindAdapter(preferWifi);");
             cs.AppendLine("      if (!string.IsNullOrEmpty(adapter)) {");
             cs.AppendLine("        if (isStatic && assignedIp != \"DHCP\") {");
             cs.AppendLine("          string a = string.IsNullOrEmpty(gw) ? (\"interface ip set address name=\\\"\" + adapter + \"\\\" static \" + assignedIp + \" \" + mask) : (\"interface ip set address name=\\\"\" + adapter + \"\\\" static \" + assignedIp + \" \" + mask + \" \" + gw);");
@@ -448,14 +464,17 @@ namespace Net32.Services
             cs.AppendLine("      log.AppendLine(\"\\n🎉 تنظیمات با موفقیت انجام شد! در صورت تغییر Workgroup سیستم را ریستارت کنید.\");");
             cs.AppendLine("      MessageBox.Show(log.ToString(), \"Net32 - پایان تنظیمات \" + label, MessageBoxButtons.OK, MessageBoxIcon.Information);");
             cs.AppendLine("    }");
-            cs.AppendLine("    static string FindAdapter() {");
+            cs.AppendLine("    static string FindAdapter(bool preferWifi) {");
+            cs.AppendLine("      string fallback = \"\";");
             cs.AppendLine("      foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces()) {");
             cs.AppendLine("        if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback || ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;");
             cs.AppendLine("        string d = (ni.Description ?? \"\").ToLowerInvariant();");
             cs.AppendLine("        if (d.Contains(\"virtual\") || d.Contains(\"vmware\") || d.Contains(\"hyper-v\") || d.Contains(\"vpn\")) continue;");
-            cs.AppendLine("        return ni.Name;");
+            cs.AppendLine("        bool isWifi = ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 || d.Contains(\"wireless\") || ni.Name.ToLowerInvariant().Contains(\"wi-fi\");");
+            cs.AppendLine("        if (isWifi == preferWifi) return ni.Name;");
+            cs.AppendLine("        if (string.IsNullOrEmpty(fallback)) fallback = ni.Name;");
             cs.AppendLine("      }");
-            cs.AppendLine("      return \"\";");
+            cs.AppendLine("      return fallback;");
             cs.AppendLine("    }");
             cs.AppendLine("    static void SetDword(string path, string name, int val) { try { using (RegistryKey k = Registry.LocalMachine.CreateSubKey(path)) if (k != null) k.SetValue(name, val, RegistryValueKind.DWord); } catch {} }");
             cs.AppendLine("    static void Run(string f, string a) { try { using (Process p = Process.Start(new ProcessStartInfo { FileName = f, Arguments = a, UseShellExecute = false, CreateNoWindow = true })) if (p != null) p.WaitForExit(12000); } catch {} }");

@@ -12,6 +12,7 @@ namespace Net32.Models
         public int NodeNumber { get; set; }
         public string NodeLabel { get; set; }
         public bool IsServer { get; set; }
+        public bool UseWireless { get; set; }
         public ScenarioType Scenario { get; set; }
         public ConnectionTopology Topology { get; set; }
         public IpModePreference IpMode { get; set; }

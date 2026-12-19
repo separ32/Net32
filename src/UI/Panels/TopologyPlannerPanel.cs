@@ -265,7 +265,7 @@ namespace Net32.UI.Panels
                 TextAlign = ContentAlignment.MiddleRight
             };
 
-            // LIVE GRAPHICAL TOPOLOGY CANVAS!
+            // LIVE GRAPHICAL TOPOLOGY CANVAS (double-click any PC node to toggle LAN / Wi-Fi!)
             _canvas = new TopologyVisualCanvas();
             _canvas.Dock = DockStyle.Top;
             _canvas.Height = 195;
@@ -277,21 +277,31 @@ namespace Net32.UI.Panels
                     _gridNodes.Rows[nodeIdx].Selected = true;
                 }
             };
+            _canvas.NodeDoubleClicked += delegate(int nodeIdx)
+            {
+                ToggleNodeConnectionType(nodeIdx);
+            };
 
             _gridNodes = new DataGridView { Dock = DockStyle.Fill };
             Theme.StyleDataGrid(_gridNodes);
             _gridNodes.Columns.Add("Num", "#");
             _gridNodes.Columns.Add("Label", "نام سیستم / فایل");
             _gridNodes.Columns.Add("Role", "نقش");
+            _gridNodes.Columns.Add("Link", "اتصال (دبل‌کلیک برای تغییر)");
             _gridNodes.Columns.Add("Ip", "آی‌پی اختصاصی");
             _gridNodes.Columns.Add("Gw", "Gateway");
             _gridNodes.Columns.Add("Wg", "Workgroup");
-            _gridNodes.Columns[0].FillWeight = 8;
-            _gridNodes.Columns[1].FillWeight = 24;
-            _gridNodes.Columns[2].FillWeight = 16;
-            _gridNodes.Columns[3].FillWeight = 20;
-            _gridNodes.Columns[4].FillWeight = 18;
+            _gridNodes.Columns[0].FillWeight = 6;
+            _gridNodes.Columns[1].FillWeight = 22;
+            _gridNodes.Columns[2].FillWeight = 14;
+            _gridNodes.Columns[3].FillWeight = 16;
+            _gridNodes.Columns[4].FillWeight = 16;
             _gridNodes.Columns[5].FillWeight = 14;
+            _gridNodes.Columns[6].FillWeight = 12;
+            _gridNodes.CellDoubleClick += delegate(object s, DataGridViewCellEventArgs e)
+            {
+                if (e.RowIndex >= 0) ToggleNodeConnectionType(e.RowIndex);
+            };
             _gridNodes.SelectionChanged += delegate
             {
                 if (_gridNodes.SelectedRows.Count > 0)
@@ -397,28 +407,10 @@ namespace Net32.UI.Panels
             req.Workgroup = _txtWorkgroup.Text.Trim();
 
             _currentPlan = TopologyService.BuildPlan(req);
-            _gridNodes.Rows.Clear();
-            foreach (NodeProfile n in _currentPlan)
-            {
-                int idx = _gridNodes.Rows.Add(
-                    n.NodeNumber,
-                    n.NodeLabel,
-                    n.IsServer ? "🖥 سرور (اصلی)" : "💻 کلاینت",
-                    n.AssignedIp,
-                    string.IsNullOrEmpty(n.Gateway) ? "-" : n.Gateway,
-                    n.Workgroup);
-                if (n.IsServer)
-                {
-                    _gridNodes.Rows[idx].Cells[2].Style.ForeColor = Theme.AccentHover;
-                    _gridNodes.Rows[idx].Cells[2].Style.Font = Theme.FontBodyBold;
-                }
-            }
-
-            // Update Graphical Topology Canvas
-            string hubName = _cbSwitchType.SelectedItem != null ? _cbSwitchType.SelectedItem.ToString() : "سوئیچ گیگابیتی";
-            _canvas.UpdateTopology(_currentPlan, req.Topology, hubName);
+            BindPlanGridAndCanvas(req.Topology);
 
             // Physical Layer Smart Advisor
+            string hubName = _cbSwitchType.SelectedItem != null ? _cbSwitchType.SelectedItem.ToString() : "سوئیچ گیگابیتی";
             int nCount = req.TotalComputers;
             int swIdx = _cbSwitchType.SelectedIndex;
             int cbIdx = _cbCableType.SelectedIndex;
@@ -439,9 +431,45 @@ namespace Net32.UI.Panels
             }
             else
             {
-                _lblPhysicalAdvice.Text = string.Format("✔ لایه فیزیکی مناسب است ({0} + کابل {1} برای {2} سیستم — سرعت اسمی تا 1000 Mbps).", hubName, _cbCableType.SelectedItem, nCount);
+                _lblPhysicalAdvice.Text = string.Format("✔ لایه فیزیکی مناسب است ({0} + کابل {1} برای {2} سیستم — برای تغییر لن/وایرلس هر سیستم روی آن دبل‌کلیک کنید).", hubName, _cbCableType.SelectedItem, nCount);
                 _lblPhysicalAdvice.ForeColor = Theme.Success;
             }
+        }
+
+        private void ToggleNodeConnectionType(int idx)
+        {
+            if (idx < 0 || idx >= _currentPlan.Count) return;
+            _currentPlan[idx].UseWireless = !_currentPlan[idx].UseWireless;
+            BindPlanGridAndCanvas((ConnectionTopology)_cbTopology.SelectedIndex);
+            if (idx < _gridNodes.Rows.Count)
+            {
+                _gridNodes.ClearSelection();
+                _gridNodes.Rows[idx].Selected = true;
+            }
+        }
+
+        private void BindPlanGridAndCanvas(ConnectionTopology topo)
+        {
+            _gridNodes.Rows.Clear();
+            foreach (NodeProfile n in _currentPlan)
+            {
+                int idx = _gridNodes.Rows.Add(
+                    n.NodeNumber,
+                    n.NodeLabel,
+                    n.IsServer ? "🖥 سرور (اصلی)" : "💻 کلاینت",
+                    n.UseWireless ? "📶 Wi-Fi" : "🔌 LAN",
+                    n.AssignedIp,
+                    string.IsNullOrEmpty(n.Gateway) ? "-" : n.Gateway,
+                    n.Workgroup);
+                if (n.IsServer)
+                {
+                    _gridNodes.Rows[idx].Cells[2].Style.ForeColor = Theme.AccentHover;
+                    _gridNodes.Rows[idx].Cells[2].Style.Font = Theme.FontBodyBold;
+                }
+                _gridNodes.Rows[idx].Cells[3].Style.ForeColor = n.UseWireless ? Theme.Purple : Theme.AccentHover;
+            }
+            string hubName = _cbSwitchType.SelectedItem != null ? _cbSwitchType.SelectedItem.ToString() : "سوئیچ گیگابیتی";
+            _canvas.UpdateTopology(_currentPlan, topo, hubName);
         }
 
         private void ExportAllProfiles()
@@ -518,6 +546,7 @@ namespace Net32.UI.Panels
 
         public int SelectedIndex { get; set; }
         public event Action<int> NodeClicked;
+        public event Action<int> NodeDoubleClicked;
 
         public TopologyVisualCanvas()
         {
@@ -533,6 +562,18 @@ namespace Net32.UI.Panels
                         SelectedIndex = i;
                         Invalidate();
                         Action<int> h = NodeClicked;
+                        if (h != null) h(i);
+                        break;
+                    }
+                }
+            };
+            this.MouseDoubleClick += delegate(object s, MouseEventArgs e)
+            {
+                for (int i = 0; i < _hitBoxes.Count; i++)
+                {
+                    if (_hitBoxes[i].Contains(e.Location))
+                    {
+                        Action<int> h = NodeDoubleClicked;
                         if (h != null) h(i);
                         break;
                     }
@@ -585,7 +626,7 @@ namespace Net32.UI.Panels
                 _hitBoxes.Add(nodeRect);
 
                 Point nodeTop = new Point(nodeRect.X + nodeRect.Width / 2, nodeRect.Y);
-                bool isWifiLink = (_topology == ConnectionTopology.WifiToWifi) || (_topology == ConnectionTopology.LanAndWifi && !n.IsServer && (i % 2 == 1));
+                bool isWifiLink = n.UseWireless;
 
                 using (Pen linkPen = new Pen(n.IsServer ? Theme.Success : (isWifiLink ? Theme.Purple : Theme.Accent), i == SelectedIndex ? 2.5f : 1.6f))
                 {
