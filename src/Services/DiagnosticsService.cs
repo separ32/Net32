@@ -62,6 +62,9 @@ namespace Net32.Services
             // 12. IP Mode check (Auto DHCP vs Static IP Range)
             items.Add(CheckIpModeMatch(ipMode, config != null ? config.PreferredIpPrefix : "192.168.137"));
 
+            // 12b. Physical Layer Link Speed & Cable / RJ45 Pinout Health Check
+            items.Add(CheckPhysicalLinkAndCable());
+
             // 13. Wireless / LAN+Wi-Fi specific check
             if (topology == ConnectionTopology.LanAndWifi || topology == ConnectionTopology.WifiToWifi)
             {
@@ -936,6 +939,42 @@ namespace Net32.Services
                     : "خطا در تنظیم آی‌پی ثابت: " + res.StdOut + " " + res.StdErr;
                 return res.Success;
             }
+        }
+
+        private static CheckItem CheckPhysicalLinkAndCable()
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "physical_link";
+            item.Category = "لایه فیزیکی (کابل/سوئیچ)";
+            item.Title = "سلامت لینک فیزیکی، کابل و سرعت سوئیچ/هاب";
+            item.Description = "بررسی سرعت واقعی لینک کارت شبکه (10/100/1000 Mbps) برای تشخیص کابل ضعیف (Cat5)، سوکت‌زنی ناقص RJ45 یا هاب قدیمی.";
+            item.HelpTip = "استاندارد رنگ‌بندی سوکت T568B (از چپ به راست وقتی گیره پشت است): سفید-نارنجی، نارنجی، سفید-سبز، آبی، سفید-آبی، سبز، سفید-قهوه‌ای، قهوه‌ای. اگر لینک روی 100Mbps قفل شده، معمولاً یکی از زوج‌های 4-5 یا 7-8 قطعی دارد یا سوئیچ 10/100 است.";
+            item.CanAutoFix = false;
+
+            AdapterInfo primary = FindPrimaryPhysicalAdapter();
+            if (primary == null)
+            {
+                item.Status = CheckStatus.Error;
+                item.StatusDetail = "هیچ کارت شبکه فیزیکی فعالی شناسایی نشد (کابل لن یا وای‌فای را بررسی کنید).";
+                return item;
+            }
+
+            if (primary.SpeedMbps >= 1000)
+            {
+                item.Status = CheckStatus.Ok;
+                item.StatusDetail = string.Format("لینک گیگابیتی سالم روی «{0}» ({1} Mbps — کابل Cat5e/Cat6 و سوکت سالم است).", primary.Name, primary.SpeedMbps);
+            }
+            else if (primary.SpeedMbps > 0 && primary.SpeedMbps <= 100 && !primary.IsWireless)
+            {
+                item.Status = CheckStatus.Warning;
+                item.StatusDetail = string.Format("لینک لن «{0}» روی {1} Mbps محدود شده! (احتمال کابل Cat5، قطعی یکی از رشته‌های سوکت RJ45 یا سوئیچ 10/100).", primary.Name, primary.SpeedMbps);
+            }
+            else
+            {
+                item.Status = CheckStatus.Ok;
+                item.StatusDetail = string.Format("کارت «{0}» متصل است (سرعت لینک: {1} Mbps).", primary.Name, primary.SpeedMbps);
+            }
+            return item;
         }
 
         private static CheckItem CheckWirelessServiceAndTopology(ConnectionTopology topology)

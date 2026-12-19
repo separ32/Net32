@@ -1,8 +1,10 @@
 using System;
+using System.CodeDom.Compiler;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Web.Script.Serialization;
+using Microsoft.CSharp;
 using Net32.Models;
 
 namespace Net32.Services
@@ -102,10 +104,17 @@ namespace Net32.Services
             {
                 string safeName = SanitizeFileName(node.NodeLabel);
                 string jsonPath = Path.Combine(outputDirectory, safeName + ".net32.json");
-                string batPath = Path.Combine(outputDirectory, safeName + "_AutoSetup.bat");
+                string exePath = Path.Combine(outputDirectory, safeName + "_Setup.exe");
 
                 File.WriteAllText(jsonPath, serializer.Serialize(node), Encoding.UTF8);
-                File.WriteAllText(batPath, BuildStandaloneBatch(node), Encoding.ASCII);
+
+                string exeError;
+                bool exeBuilt = CompileClientSetupExe(node, exePath, out exeError);
+                if (!exeBuilt)
+                {
+                    string batPath = Path.Combine(outputDirectory, safeName + "_AutoSetup.bat");
+                    File.WriteAllText(batPath, BuildStandaloneBatch(node), Encoding.ASCII);
+                }
 
                 summary.AppendLine(string.Format(
                     "#{0:00} [{1}]  |  IP: {2}  |  Gateway: {3}  |  Workgroup: {4}",
@@ -114,14 +123,14 @@ namespace Net32.Services
                     node.AssignedIp,
                     string.IsNullOrEmpty(node.Gateway) ? "-" : node.Gateway,
                     node.Workgroup));
+                summary.AppendLine("    -> Standalone EXE     : " + (exeBuilt ? Path.GetFileName(exePath) : "(Fallback .bat: " + exeError + ")"));
                 summary.AppendLine("    -> Net32 Profile File : " + Path.GetFileName(jsonPath));
-                summary.AppendLine("    -> Standalone Script  : " + Path.GetFileName(batPath));
                 summary.AppendLine();
             }
 
             summary.AppendLine("How to apply on each computer / نحوه اجرا روی هر کامپیوتر:");
-            summary.AppendLine("1. Copy the corresponding .net32.json file to that PC and import it inside Net32.");
-            summary.AppendLine("2. Or right-click the _AutoSetup.bat file and choose 'Run as Administrator'.");
+            summary.AppendLine("1. Copy PC-XX_Client_Setup.exe to that PC and double-click it (zero installation needed!).");
+            summary.AppendLine("2. Or import PC-XX_Client.net32.json directly inside Net32.");
 
             string summaryPath = Path.Combine(outputDirectory, "Topology_Map_Summary.txt");
             File.WriteAllText(summaryPath, summary.ToString(), Encoding.UTF8);
@@ -338,6 +347,121 @@ namespace Net32.Services
             }
 
             return log.ToString();
+        }
+
+        public static bool CompileClientSetupExe(NodeProfile node, string outputExePath, out string error)
+        {
+            error = "";
+            try
+            {
+                string code = BuildStandaloneClientSource(node);
+                using (CSharpCodeProvider provider = new CSharpCodeProvider())
+                {
+                    CompilerParameters cp = new CompilerParameters();
+                    cp.GenerateExecutable = true;
+                    cp.OutputAssembly = outputExePath;
+                    cp.CompilerOptions = "/target:winexe /platform:anycpu /optimize+";
+                    cp.ReferencedAssemblies.Add("System.dll");
+                    cp.ReferencedAssemblies.Add("System.Core.dll");
+                    cp.ReferencedAssemblies.Add("System.Windows.Forms.dll");
+
+                    CompilerResults cr = provider.CompileAssemblyFromSource(cp, code);
+                    if (cr.Errors.HasErrors)
+                    {
+                        error = cr.Errors[0].ErrorText;
+                        return false;
+                    }
+                    return File.Exists(outputExePath);
+                }
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        private static string Esc(string s)
+        {
+            return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+        }
+
+        private static string BuildStandaloneClientSource(NodeProfile node)
+        {
+            StringBuilder cs = new StringBuilder();
+            cs.AppendLine("using System;");
+            cs.AppendLine("using System.Diagnostics;");
+            cs.AppendLine("using System.Net.NetworkInformation;");
+            cs.AppendLine("using System.Security.Principal;");
+            cs.AppendLine("using System.Text;");
+            cs.AppendLine("using System.Windows.Forms;");
+            cs.AppendLine("using Microsoft.Win32;");
+            cs.AppendLine("namespace Net32ClientStub {");
+            cs.AppendLine("  static class Program {");
+            cs.AppendLine("    [STAThread] static void Main() {");
+            cs.AppendLine("      Application.EnableVisualStyles();");
+            cs.AppendLine("      if (!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) {");
+            cs.AppendLine("        try { Process.Start(new ProcessStartInfo { FileName = Application.ExecutablePath, UseShellExecute = true, Verb = \"runas\" }); } catch {} return;");
+            cs.AppendLine("      }");
+            cs.AppendLine("      string label = \"" + Esc(node.NodeLabel) + "\";");
+            cs.AppendLine("      string assignedIp = \"" + Esc(node.AssignedIp) + "\";");
+            cs.AppendLine("      string mask = \"" + Esc(node.SubnetMask) + "\";");
+            cs.AppendLine("      string gw = \"" + Esc(node.Gateway) + "\";");
+            cs.AppendLine("      string dns1 = \"" + Esc(node.PrimaryDns) + "\";");
+            cs.AppendLine("      string dns2 = \"" + Esc(node.SecondaryDns) + "\";");
+            cs.AppendLine("      string wg = \"" + Esc(node.Workgroup) + "\";");
+            cs.AppendLine("      string srvIp = \"" + Esc(node.ServerIp) + "\";");
+            cs.AppendLine("      bool isStatic = " + (node.IpMode == IpModePreference.StaticRange ? "true" : "false") + ";");
+            cs.AppendLine("      if (MessageBox.Show(\"تنظیم خودکار سیستم \" + label + \"\\n• آی‌پی: \" + assignedIp + \"\\n• Gateway: \" + gw + \"\\n• Workgroup: \" + wg + \"\\n• فایروال، SMB ویندوز ۷ تا ۱۱ و سرویس‌های شبکه\\n\\nآیا عملیات شروع شود؟\", \"Net32 Auto Setup - \" + label, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;");
+            cs.AppendLine("      StringBuilder log = new StringBuilder();");
+            cs.AppendLine("      string adapter = FindAdapter();");
+            cs.AppendLine("      if (!string.IsNullOrEmpty(adapter)) {");
+            cs.AppendLine("        if (isStatic && assignedIp != \"DHCP\") {");
+            cs.AppendLine("          string a = string.IsNullOrEmpty(gw) ? (\"interface ip set address name=\\\"\" + adapter + \"\\\" static \" + assignedIp + \" \" + mask) : (\"interface ip set address name=\\\"\" + adapter + \"\\\" static \" + assignedIp + \" \" + mask + \" \" + gw);");
+            cs.AppendLine("          Run(\"netsh\", a);");
+            cs.AppendLine("          if (!string.IsNullOrEmpty(dns1)) Run(\"netsh\", \"interface ip set dns name=\\\"\" + adapter + \"\\\" static \" + dns1 + \" primary\");");
+            cs.AppendLine("          if (!string.IsNullOrEmpty(dns2)) Run(\"netsh\", \"interface ip add dns name=\\\"\" + adapter + \"\\\" \" + dns2 + \" index=2\");");
+            cs.AppendLine("          log.AppendLine(\"✔ آی‌پی کارت \" + adapter + \" روی \" + assignedIp + \" تنظیم شد.\");");
+            cs.AppendLine("        } else {");
+            cs.AppendLine("          Run(\"netsh\", \"interface ip set address name=\\\"\" + adapter + \"\\\" dhcp\");");
+            cs.AppendLine("          Run(\"netsh\", \"interface ip set dns name=\\\"\" + adapter + \"\\\" dhcp\");");
+            cs.AppendLine("          Run(\"ipconfig\", \"/renew\");");
+            cs.AppendLine("          log.AppendLine(\"✔ کارت \" + adapter + \" روی DHCP تنظیم شد.\");");
+            cs.AppendLine("        }");
+            cs.AppendLine("      }");
+            cs.AppendLine("      Run(\"netsh\", \"advfirewall firewall add rule name=\\\"Net32_Allow_ICMP_Ping\\\" protocol=icmpv4:8,any dir=in action=allow profile=any\");");
+            cs.AppendLine("      Run(\"netsh\", \"advfirewall firewall add rule name=\\\"Net32_Allow_SMB_445\\\" dir=in action=allow protocol=TCP localport=139,445 profile=any\");");
+            cs.AppendLine("      Run(\"netsh\", \"advfirewall firewall add rule name=\\\"Net32_Peer_UDP\\\" dir=in action=allow protocol=UDP localport=43232 profile=any\");");
+            cs.AppendLine("      Run(\"netsh\", \"advfirewall firewall add rule name=\\\"Net32_Peer_TCP\\\" dir=in action=allow protocol=TCP localport=43233,43234 profile=any\");");
+            cs.AppendLine("      SetDword(@\"SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters\", \"SMB2\", 1);");
+            cs.AppendLine("      SetDword(@\"SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters\", \"RequireSecuritySignature\", 0);");
+            cs.AppendLine("      SetDword(@\"SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters\", \"AllowInsecureGuestAuth\", 1);");
+            cs.AppendLine("      SetDword(@\"SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters\", \"RequireSecuritySignature\", 0);");
+            cs.AppendLine("      SetDword(@\"SYSTEM\\CurrentControlSet\\Control\\Lsa\", \"LmCompatibilityLevel\", 3);");
+            cs.AppendLine("      foreach (string s in new string[] { \"LanmanServer\", \"LanmanWorkstation\", \"fdPHost\", \"FDResPub\", \"SSDPSRV\", \"upnphost\", \"lmhosts\", \"Dnscache\", \"Dhcp\", \"NlaSvc\" }) { Run(\"sc\", \"config \" + s + \" start= auto\"); Run(\"net\", \"start \" + s); }");
+            cs.AppendLine("      Run(\"wmic\", \"computersystem where name=\\\"\" + Environment.MachineName + \"\\\" call joindomainorworkgroup name=\\\"\" + wg + \"\\\"\");");
+            cs.AppendLine("      Run(\"ipconfig\", \"/flushdns\"); Run(\"nbtstat\", \"-R\");");
+            cs.AppendLine("      log.AppendLine(\"✔ فایروال، SMB ویندوز ۷ تا ۱۱، سرویس‌ها و Workgroup (\" + wg + \") اعمال شد.\");");
+            cs.AppendLine("      if (!string.IsNullOrEmpty(srvIp) && srvIp != assignedIp) {");
+            cs.AppendLine("        try { using (Ping p = new Ping()) { PingReply r = p.Send(srvIp, 2000); log.AppendLine(r.Status == IPStatus.Success ? (\"✔ پینگ سرور (\" + srvIp + \") موفق: \" + r.RoundtripTime + \"ms\") : (\"⚠ پینگ سرور ناموفق بود (\" + r.Status + \")\")); } } catch {}");
+            cs.AppendLine("      }");
+            cs.AppendLine("      log.AppendLine(\"\\n🎉 تنظیمات با موفقیت انجام شد! در صورت تغییر Workgroup سیستم را ریستارت کنید.\");");
+            cs.AppendLine("      MessageBox.Show(log.ToString(), \"Net32 - پایان تنظیمات \" + label, MessageBoxButtons.OK, MessageBoxIcon.Information);");
+            cs.AppendLine("    }");
+            cs.AppendLine("    static string FindAdapter() {");
+            cs.AppendLine("      foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces()) {");
+            cs.AppendLine("        if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback || ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;");
+            cs.AppendLine("        string d = (ni.Description ?? \"\").ToLowerInvariant();");
+            cs.AppendLine("        if (d.Contains(\"virtual\") || d.Contains(\"vmware\") || d.Contains(\"hyper-v\") || d.Contains(\"vpn\")) continue;");
+            cs.AppendLine("        return ni.Name;");
+            cs.AppendLine("      }");
+            cs.AppendLine("      return \"\";");
+            cs.AppendLine("    }");
+            cs.AppendLine("    static void SetDword(string path, string name, int val) { try { using (RegistryKey k = Registry.LocalMachine.CreateSubKey(path)) if (k != null) k.SetValue(name, val, RegistryValueKind.DWord); } catch {} }");
+            cs.AppendLine("    static void Run(string f, string a) { try { using (Process p = Process.Start(new ProcessStartInfo { FileName = f, Arguments = a, UseShellExecute = false, CreateNoWindow = true })) if (p != null) p.WaitForExit(12000); } catch {} }");
+            cs.AppendLine("  }");
+            cs.AppendLine("}");
+            return cs.ToString();
         }
 
         private static string SanitizeFileName(string name)

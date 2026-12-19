@@ -38,6 +38,7 @@ namespace Net32.UI
         private ServicesManagerPanel _servicesPanel;
         private RepairToolsPanel _repairPanel;
         private TerminalPanel _terminalPanel;
+        private MikroTikPanel _mikroTikPanel;
         private HelpAndUpdatePanel _helpPanel;
 
         public MainForm(AppConfig config) : this(config, null) { }
@@ -253,6 +254,7 @@ namespace Net32.UI
             _servicesPanel = new ServicesManagerPanel();
             _repairPanel = new RepairToolsPanel();
             _terminalPanel = new TerminalPanel();
+            _mikroTikPanel = new MikroTikPanel();
             _helpPanel = new HelpAndUpdatePanel();
 
             // Group 1: Connect, Share, Internet & Multi-PC Topology
@@ -267,10 +269,11 @@ namespace Net32.UI
             _checksGroup.AddSubTab("checklist", "✔ چک‌لیست عیب‌یابی", _checklistPanel);
             _checksGroup.AddSubTab("services", "⚙ 14 سرویس شبکه ویندوز", _servicesPanel);
 
-            // Group 3: Live Terminal & Network Reset
+            // Group 3: Live Terminal, Network Optimizer/Reset & MikroTik
             _toolsGroup = new TabGroupPanel();
             _toolsGroup.AddSubTab("terminal", "⌨ ترمینال زنده شبکه", _terminalPanel);
-            _toolsGroup.AddSubTab("repair", "🛠 ریست کامل و بکاپ", _repairPanel);
+            _toolsGroup.AddSubTab("repair", "🚀 بهینه‌ساز و ریست", _repairPanel);
+            _toolsGroup.AddSubTab("mikrotik", "📡 میکروتیک (پیشرفته)", _mikroTikPanel);
 
             _panels["dashboard"] = _dashboardPanel;
             _panels["connect"] = _connectGroup;
@@ -299,7 +302,7 @@ namespace Net32.UI
                 mainKey = "checks";
                 _checksGroup.SelectSubTab(key);
             }
-            else if (key == "terminal" || key == "repair")
+            else if (key == "terminal" || key == "repair" || key == "mikrotik")
             {
                 mainKey = "tools";
                 _toolsGroup.SelectSubTab(key);

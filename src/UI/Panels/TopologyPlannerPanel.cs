@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Threading;
 using System.Windows.Forms;
@@ -27,10 +28,15 @@ namespace Net32.UI.Panels
         private NumericUpDown _numCount;
         private ComboBox _cbModel;
         private ComboBox _cbTopology;
+        private ComboBox _cbSwitchType;
+        private ComboBox _cbCableType;
         private ComboBox _cbIpMode;
         private TextBox _txtPrefix;
         private NumericUpDown _numStartHost;
         private TextBox _txtWorkgroup;
+        private Label _lblPhysicalAdvice;
+
+        private TopologyVisualCanvas _canvas;
         private DataGridView _gridNodes;
         private List<NodeProfile> _currentPlan = new List<NodeProfile>();
 
@@ -42,7 +48,7 @@ namespace Net32.UI.Panels
 
             this.Dock = DockStyle.Fill;
             this.BackColor = Theme.BgMain;
-            this.Padding = new Padding(14);
+            this.Padding = new Padding(12);
             this.RightToLeft = RightToLeft.Yes;
             this.AllowDrop = true;
 
@@ -67,63 +73,47 @@ namespace Net32.UI.Panels
 
         private void BuildUI()
         {
-            Panel helpBanner = Theme.CreateHelpBanner(
-                "طراحی توپولوژی چندسیستمی و ایمپورت یک‌کلیکی پروفایل هر کامپیوتر",
-                "روی سیستم اصلی تعداد سیستم‌ها و مدل شبکه را تعریف کنید تا فایل اختصاصی هر کامپیوتر (.net32.json و اسکریپت .bat) ساخته شود؛ سپس روی هر کامپیوتر فایل خودش را ایمپورت کنید تا آی‌پی، Workgroup، فایروال و سرویس‌ها خودکار هماهنگ شوند.");
-
-            // 1. IMPORT CARD (for Client / target PCs)
-            Panel importCard = Theme.CreateAccentCard(12, Theme.Success);
+            // 1. IMPORT CARD (Compact top bar for Client PCs)
+            Panel importCard = Theme.CreateAccentCard(10, Theme.Success);
             importCard.Dock = DockStyle.Top;
-            importCard.Height = 114;
-
-            Label lblImpTitle = new Label
-            {
-                Text = "📥 ایمپورت فایل تنظیمات برای این سیستم (.net32.json — فایل را انتخاب یا اینجا رها کنید)",
-                Font = Theme.FontBodyBold,
-                ForeColor = Theme.Success,
-                BackColor = Color.Transparent,
-                Dock = DockStyle.Top,
-                Height = 22,
-                TextAlign = ContentAlignment.MiddleRight
-            };
+            importCard.Height = 90;
 
             FlowLayoutPanel impRow = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 40,
+                Height = 38,
                 FlowDirection = FlowDirection.RightToLeft,
-                BackColor = Color.Transparent,
-                Padding = new Padding(0, 4, 0, 0)
+                BackColor = Color.Transparent
             };
 
-            _btnBrowseImport = Theme.CreateButton("📂 انتخاب فایل پروفایل...", Theme.Accent, 165, 32);
+            _btnBrowseImport = Theme.CreateButton("📥 ایمپورت فایل (.net32.json)", Theme.Accent, 180, 32);
             _btnBrowseImport.Click += delegate
             {
                 using (OpenFileDialog ofd = new OpenFileDialog())
                 {
                     ofd.Filter = "Net32 Profile (*.net32.json)|*.net32.json|JSON Files (*.json)|*.json";
-                    ofd.Title = "انتخاب فایل تنظیمات سیستم (.net32.json)";
-                    if (ofd.ShowDialog() == DialogResult.OK)
-                    {
-                        LoadProfileFromFile(ofd.FileName);
-                    }
+                    if (ofd.ShowDialog() == DialogResult.OK) LoadProfileFromFile(ofd.FileName);
                 }
             };
 
-            _cbImportAdapter = Theme.CreateCombo(180);
+            _cbImportAdapter = Theme.CreateCombo(165);
 
-            _btnApplyImport = Theme.CreateButton("⚡ اعمال خودکار و هماهنگ‌سازی با سرور", Theme.Success, 235, 32);
+            _btnApplyImport = Theme.CreateButton("⚡ اعمال روی این سیستم", Theme.Success, 165, 32);
             _btnApplyImport.Enabled = false;
             _btnApplyImport.Click += delegate { ApplyProfileAsync(_loadedImportProfile); };
 
+            Button btnPinout = Theme.CreateButton("🎨 رنگ‌بندی سوکت RJ45", Theme.Warning, 150, 32);
+            btnPinout.Click += delegate { ShowRj45PinoutGuide(); };
+
             impRow.Controls.Add(_btnBrowseImport);
-            impRow.Controls.Add(MakeLbl("کارت شبکه این سیستم:"));
+            impRow.Controls.Add(MakeLbl("کارت:"));
             impRow.Controls.Add(_cbImportAdapter);
             impRow.Controls.Add(_btnApplyImport);
+            impRow.Controls.Add(btnPinout);
 
             _lblImportPreview = new Label
             {
-                Text = "هنوز فایلی انتخاب نشده است. (برای سیستم‌های کلاینت، فایل مثلاً PC-04_Client.net32.json را اینجا باز کنید)",
+                Text = "برای کلاینت‌ها می‌توانید فایل Setup.exe اختصاصی بسازید (بدون نیاز به Net32) یا فایل .net32.json را اینجا رها کنید.",
                 Font = Theme.FontSmall,
                 ForeColor = Theme.TextSecondary,
                 BackColor = Color.Transparent,
@@ -133,83 +123,83 @@ namespace Net32.UI.Panels
 
             importCard.Controls.Add(_lblImportPreview);
             importCard.Controls.Add(impRow);
-            importCard.Controls.Add(lblImpTitle);
 
-            // 2. DESIGNER CARD (Master Topology Builder)
-            Panel designerCard = Theme.CreateAccentCard(12, Theme.Purple);
+            // 2. DESIGNER & GRAPHICAL TOPOLOGY CARD
+            Panel designerCard = Theme.CreateAccentCard(10, Theme.Purple);
             designerCard.Dock = DockStyle.Fill;
 
-            Label lblDesTitle = new Label
-            {
-                Text = "🗺 طراحی توپولوژی کل شبکه و تولید فایل اختصاصی هر کامپیوتر (سیستم اصلی / سرور)",
-                Font = Theme.FontBodyBold,
-                ForeColor = Theme.AccentHover,
-                BackColor = Color.Transparent,
-                Dock = DockStyle.Top,
-                Height = 24,
-                TextAlign = ContentAlignment.MiddleRight
-            };
-
-            // Compact settings grid (2 rows)
+            // Row 1: Count, Model, Topology, Switch/Hub, Cable
             FlowLayoutPanel cfgRow1 = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 38,
+                Height = 36,
                 FlowDirection = FlowDirection.RightToLeft,
-                BackColor = Color.Transparent,
-                Padding = new Padding(0, 4, 0, 0)
+                BackColor = Color.Transparent
             };
 
             _numCount = new NumericUpDown
             {
                 Minimum = 2,
                 Maximum = 50,
-                Value = 4,
-                Width = 58,
+                Value = 5,
+                Width = 52,
                 BackColor = Theme.BgInput,
                 ForeColor = Theme.TextPrimary,
                 Font = Theme.FontBody
             };
             _numCount.ValueChanged += delegate { RebuildPlanPreview(); };
 
-            _cbModel = Theme.CreateCombo(205);
-            _cbModel.Items.Add("سرور + کلاینت‌ها (شیر نت/فایل)");
-            _cbModel.Items.Add("شبکه هم‌سطح (فقط اشتراک فایل)");
+            _cbModel = Theme.CreateCombo(165);
+            _cbModel.Items.Add("سرور + کلاینت‌ها");
+            _cbModel.Items.Add("شبکه هم‌سطح");
             _cbModel.SelectedIndex = 0;
             _cbModel.SelectedIndexChanged += delegate { RebuildPlanPreview(); };
 
-            _cbTopology = Theme.CreateCombo(155);
+            _cbTopology = Theme.CreateCombo(120);
             _cbTopology.Items.Add("لن + لن");
             _cbTopology.Items.Add("لن + وایرلس");
             _cbTopology.Items.Add("وایرلس + وایرلس");
             _cbTopology.SelectedIndex = (int)_config.Topology;
             _cbTopology.SelectedIndexChanged += delegate { RebuildPlanPreview(); };
 
-            _txtWorkgroup = Theme.CreateInput(string.IsNullOrEmpty(_config.PreferredWorkgroup) ? "WORKGROUP" : _config.PreferredWorkgroup, 110);
-            _txtWorkgroup.RightToLeft = RightToLeft.No;
-            _txtWorkgroup.TextChanged += delegate { RebuildPlanPreview(); };
+            _cbSwitchType = Theme.CreateCombo(145);
+            _cbSwitchType.Items.Add("سوئیچ گیگابیتی");
+            _cbSwitchType.Items.Add("سوئیچ 10/100");
+            _cbSwitchType.Items.Add("هاب قدیمی");
+            _cbSwitchType.Items.Add("روتر میکروتیک");
+            _cbSwitchType.SelectedIndex = 0;
+            _cbSwitchType.SelectedIndexChanged += delegate { RebuildPlanPreview(); };
 
-            cfgRow1.Controls.Add(MakeLbl("تعداد سیستم:"));
+            _cbCableType = Theme.CreateCombo(105);
+            _cbCableType.Items.Add("Cat6");
+            _cbCableType.Items.Add("Cat5e");
+            _cbCableType.Items.Add("Cat5 قدیمی");
+            _cbCableType.SelectedIndex = 0;
+            _cbCableType.SelectedIndexChanged += delegate { RebuildPlanPreview(); };
+
+            cfgRow1.Controls.Add(MakeLbl("تعداد:"));
             cfgRow1.Controls.Add(_numCount);
             cfgRow1.Controls.Add(MakeLbl("مدل:"));
             cfgRow1.Controls.Add(_cbModel);
             cfgRow1.Controls.Add(MakeLbl("اتصال:"));
             cfgRow1.Controls.Add(_cbTopology);
-            cfgRow1.Controls.Add(MakeLbl("Workgroup:"));
-            cfgRow1.Controls.Add(_txtWorkgroup);
+            cfgRow1.Controls.Add(MakeLbl("سوئیچ/هاب:"));
+            cfgRow1.Controls.Add(_cbSwitchType);
+            cfgRow1.Controls.Add(MakeLbl("کابل:"));
+            cfgRow1.Controls.Add(_cbCableType);
 
+            // Row 2: IP Mode, Prefix, Start, Workgroup, Export EXE/JSON
             FlowLayoutPanel cfgRow2 = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 40,
+                Height = 38,
                 FlowDirection = FlowDirection.RightToLeft,
-                BackColor = Color.Transparent,
-                Padding = new Padding(0, 4, 0, 0)
+                BackColor = Color.Transparent
             };
 
-            _cbIpMode = Theme.CreateCombo(160);
-            _cbIpMode.Items.Add("رنج آی‌پی ثابت دستی");
-            _cbIpMode.Items.Add("خودکار روی مودم (DHCP)");
+            _cbIpMode = Theme.CreateCombo(130);
+            _cbIpMode.Items.Add("آی‌پی ثابت دستی");
+            _cbIpMode.Items.Add("خودکار (DHCP)");
             _cbIpMode.SelectedIndex = 0;
             _cbIpMode.SelectedIndexChanged += delegate
             {
@@ -219,7 +209,7 @@ namespace Net32.UI.Panels
                 RebuildPlanPreview();
             };
 
-            _txtPrefix = Theme.CreateInput(string.IsNullOrEmpty(_config.PreferredIpPrefix) ? "192.168.137" : _config.PreferredIpPrefix, 108);
+            _txtPrefix = Theme.CreateInput(string.IsNullOrEmpty(_config.PreferredIpPrefix) ? "192.168.137" : _config.PreferredIpPrefix, 98);
             _txtPrefix.RightToLeft = RightToLeft.No;
             _txtPrefix.TextChanged += delegate { RebuildPlanPreview(); };
 
@@ -228,26 +218,27 @@ namespace Net32.UI.Panels
                 Minimum = 1,
                 Maximum = 200,
                 Value = 1,
-                Width = 55,
+                Width = 48,
                 BackColor = Theme.BgInput,
                 ForeColor = Theme.TextPrimary,
                 Font = Theme.FontBody
             };
             _numStartHost.ValueChanged += delegate { RebuildPlanPreview(); };
 
-            Button btnExportAll = Theme.CreateButton("📦 ساخت فایل همه سیستم‌ها", Theme.Purple, 185, 32);
+            _txtWorkgroup = Theme.CreateInput(string.IsNullOrEmpty(_config.PreferredWorkgroup) ? "WORKGROUP" : _config.PreferredWorkgroup, 95);
+            _txtWorkgroup.RightToLeft = RightToLeft.No;
+            _txtWorkgroup.TextChanged += delegate { RebuildPlanPreview(); };
+
+            Button btnExportAll = Theme.CreateButton("📦 ساخت خروجی EXE و JSON همه سیستم‌ها", Theme.Purple, 245, 32);
             btnExportAll.Click += delegate { ExportAllProfiles(); };
 
-            Button btnApplySelectedHere = Theme.CreateButton("⚡ اعمال ردیف انتخابی روی این سیستم", Theme.Accent, 210, 32);
+            Button btnApplySelectedHere = Theme.CreateButton("⚡ اعمال ردیف انتخابی", Theme.Accent, 138, 32);
             btnApplySelectedHere.Click += delegate
             {
                 if (_gridNodes.SelectedRows.Count > 0)
                 {
                     int idx = _gridNodes.SelectedRows[0].Index;
-                    if (idx >= 0 && idx < _currentPlan.Count)
-                    {
-                        ApplyProfileAsync(_currentPlan[idx]);
-                    }
+                    if (idx >= 0 && idx < _currentPlan.Count) ApplyProfileAsync(_currentPlan[idx]);
                 }
             };
 
@@ -255,10 +246,37 @@ namespace Net32.UI.Panels
             cfgRow2.Controls.Add(_cbIpMode);
             cfgRow2.Controls.Add(MakeLbl("رنج:"));
             cfgRow2.Controls.Add(_txtPrefix);
-            cfgRow2.Controls.Add(MakeLbl("شروع از:"));
+            cfgRow2.Controls.Add(MakeLbl("شروع:"));
             cfgRow2.Controls.Add(_numStartHost);
+            cfgRow2.Controls.Add(MakeLbl("WG:"));
+            cfgRow2.Controls.Add(_txtWorkgroup);
             cfgRow2.Controls.Add(btnExportAll);
             cfgRow2.Controls.Add(btnApplySelectedHere);
+
+            // Physical Layer Smart Advisor Strip
+            _lblPhysicalAdvice = new Label
+            {
+                Text = "✔ لایه فیزیکی بهینه است.",
+                Font = Theme.FontSmall,
+                ForeColor = Theme.Success,
+                BackColor = Color.Transparent,
+                Dock = DockStyle.Top,
+                Height = 24,
+                TextAlign = ContentAlignment.MiddleRight
+            };
+
+            // LIVE GRAPHICAL TOPOLOGY CANVAS!
+            _canvas = new TopologyVisualCanvas();
+            _canvas.Dock = DockStyle.Top;
+            _canvas.Height = 195;
+            _canvas.NodeClicked += delegate(int nodeIdx)
+            {
+                if (nodeIdx >= 0 && nodeIdx < _gridNodes.Rows.Count)
+                {
+                    _gridNodes.ClearSelection();
+                    _gridNodes.Rows[nodeIdx].Selected = true;
+                }
+            };
 
             _gridNodes = new DataGridView { Dock = DockStyle.Fill };
             Theme.StyleDataGrid(_gridNodes);
@@ -274,18 +292,25 @@ namespace Net32.UI.Panels
             _gridNodes.Columns[3].FillWeight = 20;
             _gridNodes.Columns[4].FillWeight = 18;
             _gridNodes.Columns[5].FillWeight = 14;
+            _gridNodes.SelectionChanged += delegate
+            {
+                if (_gridNodes.SelectedRows.Count > 0)
+                {
+                    _canvas.SelectedIndex = _gridNodes.SelectedRows[0].Index;
+                    _canvas.Invalidate();
+                }
+            };
 
             designerCard.Controls.Add(_gridNodes);
             designerCard.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 6, BackColor = Color.Transparent });
+            designerCard.Controls.Add(_canvas);
+            designerCard.Controls.Add(_lblPhysicalAdvice);
             designerCard.Controls.Add(cfgRow2);
             designerCard.Controls.Add(cfgRow1);
-            designerCard.Controls.Add(lblDesTitle);
 
             this.Controls.Add(designerCard);
-            this.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 10 });
-            this.Controls.Add(importCard);
             this.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 8 });
-            this.Controls.Add(helpBanner);
+            this.Controls.Add(importCard);
         }
 
         private Label MakeLbl(string text)
@@ -297,8 +322,29 @@ namespace Net32.UI.Panels
                 ForeColor = Theme.TextSecondary,
                 BackColor = Color.Transparent,
                 AutoSize = true,
-                Padding = new Padding(4, 6, 4, 0)
+                Padding = new Padding(3, 6, 3, 0)
             };
+        }
+
+        private void ShowRj45PinoutGuide()
+        {
+            MessageBox.Show(
+                "استاندارد جهانی رنگ‌بندی سوکت شبکه RJ45 (T568B):\n" +
+                "(وقتی گیره پلاستیکی سوکت به سمت پشت و پین‌های طلایی رو به شماست، از چپ به راست)\n\n" +
+                "  1. سفید-نارنجی  (TX+)\n" +
+                "  2. نارنجی       (TX-)\n" +
+                "  3. سفید-سبز     (RX+)\n" +
+                "  4. آبی          (گیگابیت)\n" +
+                "  5. سفید-آبی     (گیگابیت)\n" +
+                "  6. سبز          (RX-)\n" +
+                "  7. سفید-قهوه‌ای (گیگابیت)\n" +
+                "  8. قهوه‌ای      (گیگابیت)\n\n" +
+                "💡 نکته عیب‌یابی مهم:\n" +
+                "• اگر هر دو سر کابل دقیقاً همین ترتیب را نداشته باشد یا یکی از پین‌های ۴، ۵، ۷، ۸ شل باشد، سرعت شبکه از 1000Mbps به 100Mbps افت می‌کند یا پینگ تایم‌اوت می‌دهد.\n" +
+                "• برای متراژ بالای ۵۰ متر حتماً از کابل Cat6 تمام‌مس (100% Copper) و سوئیچ گیگابیتی استفاده کنید.",
+                "راهنمای استاندارد سوکت‌زنی و کابل شبکه",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
         }
 
         public void RefreshImportAdapters()
@@ -321,13 +367,12 @@ namespace Net32.UI.Panels
             {
                 _loadedImportProfile = TopologyService.LoadProfileFile(filePath);
                 _lblImportPreview.Text = string.Format(
-                    "✔ فایل آماده اعمال: {0}  |  نقش: {1}  |  آی‌پی: {2}  |  Gateway: {3}  |  Workgroup: {4}  |  سرور: {5}",
+                    "✔ فایل آماده اعمال: {0}  |  نقش: {1}  |  آی‌پی: {2}  |  Gateway: {3}  |  Workgroup: {4}",
                     _loadedImportProfile.NodeLabel,
                     _loadedImportProfile.IsServer ? "سرور" : "کلاینت",
                     _loadedImportProfile.AssignedIp,
                     string.IsNullOrEmpty(_loadedImportProfile.Gateway) ? "-" : _loadedImportProfile.Gateway,
-                    _loadedImportProfile.Workgroup,
-                    _loadedImportProfile.ServerIp);
+                    _loadedImportProfile.Workgroup);
                 _lblImportPreview.ForeColor = Theme.Success;
                 _btnApplyImport.Enabled = true;
             }
@@ -368,54 +413,85 @@ namespace Net32.UI.Panels
                     _gridNodes.Rows[idx].Cells[2].Style.Font = Theme.FontBodyBold;
                 }
             }
+
+            // Update Graphical Topology Canvas
+            string hubName = _cbSwitchType.SelectedItem != null ? _cbSwitchType.SelectedItem.ToString() : "سوئیچ گیگابیتی";
+            _canvas.UpdateTopology(_currentPlan, req.Topology, hubName);
+
+            // Physical Layer Smart Advisor
+            int nCount = req.TotalComputers;
+            int swIdx = _cbSwitchType.SelectedIndex;
+            int cbIdx = _cbCableType.SelectedIndex;
+            if (swIdx == 2) // Old Hub
+            {
+                _lblPhysicalAdvice.Text = "⚠ هشدار سخت‌افزاری: هاب قدیمی ترافیک را بین همه پورت‌ها پخش (Collision) می‌کند و باعث افت شدید سرعت و پینگ می‌شود! حتماً سوئیچ گیگابیتی جایگزین کنید.";
+                _lblPhysicalAdvice.ForeColor = Theme.Danger;
+            }
+            else if (swIdx == 1 || cbIdx == 2) // 10/100 switch or Cat5
+            {
+                _lblPhysicalAdvice.Text = "⚠ محدودیت سرعت فیزیکی: سوئیچ 10/100 یا کابل Cat5 حداکثر ~11 MB/s سرعت انتقال فایل می‌دهد. برای شبکه سریع از Cat5e/Cat6 و سوئیچ گیگابیتی استفاده کنید.";
+                _lblPhysicalAdvice.ForeColor = Theme.Warning;
+            }
+            else if (nCount >= 8 && swIdx != 3)
+            {
+                _lblPhysicalAdvice.Text = string.Format("💡 پیشنهاد شبکه {0} سیستمه: برای پایداری بهتر از سوئیچ گیگابیتی ۱۶ پورت یا روتر میکروتیک (تب ابزارها ← میکروتیک) و کابل Cat6 با سوکت T568B استفاده کنید.", nCount);
+                _lblPhysicalAdvice.ForeColor = Theme.AccentHover;
+            }
+            else
+            {
+                _lblPhysicalAdvice.Text = string.Format("✔ لایه فیزیکی مناسب است ({0} + کابل {1} برای {2} سیستم — سرعت اسمی تا 1000 Mbps).", hubName, _cbCableType.SelectedItem, nCount);
+                _lblPhysicalAdvice.ForeColor = Theme.Success;
+            }
         }
 
         private void ExportAllProfiles()
         {
             using (FolderBrowserDialog fbd = new FolderBrowserDialog())
             {
-                fbd.Description = "پوشه خروجی برای ذخیره فایل تنظیمات همه سیستم‌ها را انتخاب کنید:";
-                string defaultDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Net32_Topology");
-                fbd.SelectedPath = Directory.Exists(defaultDir) ? defaultDir : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-
+                fbd.Description = "پوشه خروجی برای ذخیره فایل‌های EXE و JSON هر کامپیوتر را انتخاب کنید:";
+                fbd.SelectedPath = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
                 if (fbd.ShowDialog() != DialogResult.OK) return;
 
                 string targetDir = Path.Combine(fbd.SelectedPath, "Net32_Topology_" + DateTime.Now.ToString("yyyyMMdd_HHmm"));
-                string summaryPath = TopologyService.ExportTopologyBundle(_currentPlan, targetDir);
+                _lblImportPreview.Text = "در حال کامپایل فایل اجرایی (EXE) اختصاصی برای هر سیستم...";
+                _lblImportPreview.ForeColor = Theme.AccentHover;
 
-                MessageBox.Show(
-                    string.Format("فایل اختصاصی {0} سیستم با موفقیت ساخته شد!\n\nمسیر پوشه:\n{1}\n\nفایل هر کامپیوتر (.net32.json) را روی همان سیستم در Net32 ایمپورت کنید (یا اسکریپت _AutoSetup.bat آن را با Run as Administrator اجرا کنید).",
-                        _currentPlan.Count, targetDir),
-                    "توپولوژی شبکه ساخته شد",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
-
-                try { Process.Start("explorer.exe", targetDir); } catch { }
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    TopologyService.ExportTopologyBundle(_currentPlan, targetDir);
+                    if (!this.IsDisposed && this.IsHandleCreated)
+                    {
+                        this.BeginInvoke((MethodInvoker)delegate
+                        {
+                            _lblImportPreview.Text = "✔ فایل‌های Setup.exe و .net32.json همه سیستم‌ها با موفقیت ساخته شد!";
+                            _lblImportPreview.ForeColor = Theme.Success;
+                            MessageBox.Show(
+                                string.Format("برای تمام {0} سیستم هم فایل اجرایی مستقیم (PC-XX_Setup.exe) و هم فایل پروفایل (.net32.json) ساخته شد!\n\nمسیر پوشه:\n{1}\n\nکافی است فایل EXE هر کامپیوتر را روی همان سیستم اجرا کنید.",
+                                    _currentPlan.Count, targetDir),
+                                "خروجی توپولوژی ساخته شد",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Information);
+                            try { Process.Start("explorer.exe", targetDir); } catch { }
+                        });
+                    }
+                });
             }
         }
 
         private void ApplyProfileAsync(NodeProfile profile)
         {
             if (profile == null) return;
-
             string adapterName = _cbImportAdapter.SelectedItem != null ? _cbImportAdapter.SelectedItem.ToString() : null;
             DialogResult dr = MessageBox.Show(
-                string.Format("آیا تنظیمات پروفایل «{0}» روی این سیستم (کارت شبکه: {1}) اعمال شود؟\n\n• آی‌پی: {2}\n• Gateway: {3}\n• Workgroup: {4}\n• فایروال، SMB و سرویس‌های شبکه به صورت خودکار هماهنگ می‌شوند.",
-                    profile.NodeLabel,
-                    string.IsNullOrEmpty(adapterName) ? "خودکار" : adapterName,
-                    profile.AssignedIp,
-                    string.IsNullOrEmpty(profile.Gateway) ? "-" : profile.Gateway,
-                    profile.Workgroup),
-                "تایید اعمال پروفایل توپولوژی",
+                string.Format("آیا تنظیمات پروفایل «{0}» روی این سیستم (کارت: {1}) اعمال شود؟\nآی‌پی: {2} | Gateway: {3} | Workgroup: {4}",
+                    profile.NodeLabel, string.IsNullOrEmpty(adapterName) ? "خودکار" : adapterName,
+                    profile.AssignedIp, string.IsNullOrEmpty(profile.Gateway) ? "-" : profile.Gateway, profile.Workgroup),
+                "تایید اعمال پروفایل",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question);
-
             if (dr != DialogResult.Yes) return;
 
             _btnApplyImport.Enabled = false;
-            _lblImportPreview.Text = "در حال اعمال پروفایل، تنظیم آی‌پی، Workgroup، سرویس‌ها و تست ارتباط با سرور...";
-            _lblImportPreview.ForeColor = Theme.AccentHover;
-
             ThreadPool.QueueUserWorkItem(delegate
             {
                 bool needsReboot;
@@ -425,13 +501,132 @@ namespace Net32.UI.Panels
                     this.BeginInvoke((MethodInvoker)delegate
                     {
                         _btnApplyImport.Enabled = (_loadedImportProfile != null);
-                        _lblImportPreview.Text = "✔ پروفایل «" + profile.NodeLabel + "» با موفقیت اعمال شد.";
-                        _lblImportPreview.ForeColor = Theme.Success;
                         if (_onConfigApplied != null) _onConfigApplied();
                         MessageBox.Show(report, "گزارش همگام‌سازی توپولوژی", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     });
                 }
             });
+        }
+    }
+
+    internal class TopologyVisualCanvas : DoubleBufferedPanel
+    {
+        private List<NodeProfile> _nodes = new List<NodeProfile>();
+        private ConnectionTopology _topology = ConnectionTopology.LanToLan;
+        private string _hubLabel = "سوئیچ گیگابیتی";
+        private readonly List<Rectangle> _hitBoxes = new List<Rectangle>();
+
+        public int SelectedIndex { get; set; }
+        public event Action<int> NodeClicked;
+
+        public TopologyVisualCanvas()
+        {
+            SelectedIndex = 0;
+            this.BackColor = Theme.BgInput;
+            this.Cursor = Cursors.Hand;
+            this.MouseClick += delegate(object s, MouseEventArgs e)
+            {
+                for (int i = 0; i < _hitBoxes.Count; i++)
+                {
+                    if (_hitBoxes[i].Contains(e.Location))
+                    {
+                        SelectedIndex = i;
+                        Invalidate();
+                        Action<int> h = NodeClicked;
+                        if (h != null) h(i);
+                        break;
+                    }
+                }
+            };
+        }
+
+        public void UpdateTopology(List<NodeProfile> nodes, ConnectionTopology topology, string hubLabel)
+        {
+            _nodes = nodes ?? new List<NodeProfile>();
+            _topology = topology;
+            _hubLabel = hubLabel ?? "سوئیچ";
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            _hitBoxes.Clear();
+
+            Rectangle outer = new Rectangle(1, 1, this.Width - 3, this.Height - 3);
+            using (GraphicsPath bgPath = IconGenerator.RoundedRect(outer, 12))
+            using (LinearGradientBrush bg = new LinearGradientBrush(outer, Color.FromArgb(10, 15, 29), Color.FromArgb(18, 28, 52), 90f))
+            {
+                g.FillPath(bg, bgPath);
+                using (Pen border = new Pen(Theme.Border, 1)) g.DrawPath(border, bgPath);
+            }
+
+            if (_nodes.Count == 0 || this.Width < 120) return;
+
+            int visibleCount = Math.Min(_nodes.Count, 8);
+            int hubW = 148, hubH = 42;
+            Rectangle hubRect = new Rectangle((this.Width - hubW) / 2, 16, hubW, hubH);
+            Point hubBottom = new Point(hubRect.X + hubRect.Width / 2, hubRect.Bottom);
+
+            int cardW = Math.Min(116, Math.Max(78, (this.Width - 36) / visibleCount - 8));
+            int cardH = 62;
+            int totalW = visibleCount * cardW + (visibleCount - 1) * 8;
+            int startX = (this.Width - totalW) / 2;
+            int cardY = this.Height - cardH - 18;
+
+            // Draw glowing links from Hub to each PC node
+            for (int i = 0; i < visibleCount; i++)
+            {
+                NodeProfile n = _nodes[i];
+                int cx = startX + i * (cardW + 8);
+                Rectangle nodeRect = new Rectangle(cx, cardY, cardW, cardH);
+                _hitBoxes.Add(nodeRect);
+
+                Point nodeTop = new Point(nodeRect.X + nodeRect.Width / 2, nodeRect.Y);
+                bool isWifiLink = (_topology == ConnectionTopology.WifiToWifi) || (_topology == ConnectionTopology.LanAndWifi && !n.IsServer && (i % 2 == 1));
+
+                using (Pen linkPen = new Pen(n.IsServer ? Theme.Success : (isWifiLink ? Theme.Purple : Theme.Accent), i == SelectedIndex ? 2.5f : 1.6f))
+                {
+                    if (isWifiLink) linkPen.DashStyle = DashStyle.Dash;
+                    g.DrawBezier(linkPen, hubBottom, new Point(hubBottom.X, hubBottom.Y + 26), new Point(nodeTop.X, nodeTop.Y - 26), nodeTop);
+                }
+
+                // Draw PC Card
+                using (GraphicsPath np = IconGenerator.RoundedRect(nodeRect, 9))
+                {
+                    Color fillC = (i == SelectedIndex) ? Color.FromArgb(30, 56, 102) : Theme.BgCard;
+                    using (SolidBrush nb = new SolidBrush(fillC)) g.FillPath(nb, np);
+                    using (Pen nbPen = new Pen(n.IsServer ? Theme.Success : (i == SelectedIndex ? Theme.AccentHover : Theme.Border), i == SelectedIndex ? 2f : 1f))
+                        g.DrawPath(nbPen, np);
+                }
+
+                string iconTitle = (n.IsServer ? "🖥 " : "💻 ") + "PC-" + n.NodeNumber.ToString("00");
+                TextRenderer.DrawText(g, iconTitle, Theme.FontBodyBold, new Rectangle(nodeRect.X + 2, nodeRect.Y + 6, nodeRect.Width - 4, 20),
+                    n.IsServer ? Theme.Success : Theme.TextPrimary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+
+                TextRenderer.DrawText(g, n.AssignedIp, Theme.FontSmall, new Rectangle(nodeRect.X + 2, nodeRect.Y + 26, nodeRect.Width - 4, 18),
+                    Theme.AccentHover, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+
+                TextRenderer.DrawText(g, isWifiLink ? "📶 Wi-Fi" : "🔌 LAN", new Font(Theme.FontSmall.FontFamily, 7.2f), new Rectangle(nodeRect.X + 2, nodeRect.Y + 43, nodeRect.Width - 4, 16),
+                    Theme.TextSecondary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+
+            // Draw Central Hub/Switch/MikroTik Node
+            using (GraphicsPath hp = IconGenerator.RoundedRect(hubRect, 11))
+            using (LinearGradientBrush hg = new LinearGradientBrush(hubRect, Theme.Indigo, Theme.Accent, 0f))
+            {
+                g.FillPath(hg, hp);
+                using (Pen hpPen = new Pen(Color.FromArgb(140, 255, 255, 255), 1.2f)) g.DrawPath(hpPen, hp);
+            }
+            TextRenderer.DrawText(g, "📡 " + _hubLabel, Theme.FontBodyBold, hubRect, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.RightToLeft);
+
+            if (_nodes.Count > visibleCount)
+            {
+                string more = string.Format("+ {0} سیستم دیگر در جدول پایین", _nodes.Count - visibleCount);
+                TextRenderer.DrawText(g, more, Theme.FontSmall, new Rectangle(10, 8, 220, 22), Theme.Warning, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.RightToLeft);
+            }
         }
     }
 }

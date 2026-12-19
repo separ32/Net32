@@ -61,15 +61,22 @@ namespace Net32.UI.Panels
             kpiRow.Controls.Add(BuildKpiCard("Workgroup", "...", Theme.Warning, out _lblKpiWg), 2, 0);
             kpiRow.Controls.Add(BuildKpiCard("وضعیت اینترنت", "در حال بررسی...", Theme.Success, out _lblKpiNet), 3, 0);
 
-            // 2. Active Scenario + Topology + IP Mode Banner Card
+            // 2. Active Scenario + Topology + IP Mode Banner Card (Assistant button lives cleanly in Sidebar only!)
             Panel scenarioCard = Theme.CreateAccentCard(14, Theme.Accent);
             scenarioCard.Dock = DockStyle.Top;
             scenarioCard.Height = 104;
 
-            Button btnChangeWizard = Theme.CreateButton("🧠 دستیار هوشمند شبکه", Theme.Purple, 195, 38);
-            btnChangeWizard.Location = new Point(16, 32);
-            btnChangeWizard.Anchor = AnchorStyles.Left | AnchorStyles.Top;
-            btnChangeWizard.Click += delegate(object s, EventArgs e) { if (_openWizard != null) _openWizard(); };
+            Label lblHintAssist = new Label
+            {
+                Text = "✨ برای تنظیم قدم‌به‌قدم از «دستیار هوشمند» در منوی کناری استفاده کنید",
+                Font = Theme.FontSmall,
+                ForeColor = Theme.TextSecondary,
+                BackColor = Color.Transparent,
+                Location = new Point(16, 38),
+                Size = new Size(340, 26),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Anchor = AnchorStyles.Left | AnchorStyles.Top
+            };
 
             _lblScenario = new Label
             {
@@ -107,8 +114,8 @@ namespace Net32.UI.Panels
             scenarioCard.Controls.Add(_lblIpMode);
             scenarioCard.Controls.Add(_lblTopology);
             scenarioCard.Controls.Add(_lblScenario);
-            scenarioCard.Controls.Add(btnChangeWizard);
-            btnChangeWizard.BringToFront();
+            scenarioCard.Controls.Add(lblHintAssist);
+            lblHintAssist.BringToFront();
 
             // 3. Simple Mode One-Click Auto-Check & Auto-Fix Card
             Panel simpleCard = Theme.CreateAccentCard(14, Theme.Success);
