@@ -20,6 +20,76 @@ namespace Net32.Services
             LastConnectedPass = pass ?? "";
         }
 
+        public static string ClearAllCachedCredentials(string hostFilter)
+        {
+            int removedCreds = 0;
+            try
+            {
+                CommandResult listRes = CommandRunner.Run("cmdkey", "/list", 8000);
+                if (!string.IsNullOrEmpty(listRes.StdOut))
+                {
+                    string[] lines = listRes.StdOut.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                    foreach (string rawLine in lines)
+                    {
+                        string line = rawLine.Trim();
+                        if (line.StartsWith("Target:", StringComparison.OrdinalIgnoreCase))
+                        {
+                            string target = line.Substring("Target:".Length).Trim();
+                            if (target.StartsWith("Domain:target=", StringComparison.OrdinalIgnoreCase))
+                                target = target.Substring("Domain:target=".Length).Trim();
+                            else if (target.StartsWith("LegacyGeneric:target=", StringComparison.OrdinalIgnoreCase))
+                                target = target.Substring("LegacyGeneric:target=".Length).Trim();
+
+                            bool match = string.IsNullOrWhiteSpace(hostFilter)
+                                ? (target.Contains(".") || target.StartsWith("TERMSRV/", StringComparison.OrdinalIgnoreCase))
+                                : (target.IndexOf(hostFilter.Trim(), StringComparison.OrdinalIgnoreCase) >= 0);
+
+                            if (match && !string.IsNullOrEmpty(target))
+                            {
+                                CommandRunner.Run("cmdkey", "/delete:\"" + target + "\"", 5000);
+                                removedCreds++;
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            if (!string.IsNullOrWhiteSpace(hostFilter))
+            {
+                CommandRunner.Run("cmdkey", "/delete:" + hostFilter.Trim(), 5000);
+                CommandRunner.Run("net", string.Format("use \\\\{0}\\IPC$ /delete /y", hostFilter.Trim()), 5000);
+                CommandRunner.Run("net", string.Format("use \\\\{0} /delete /y", hostFilter.Trim()), 5000);
+            }
+            else
+            {
+                CommandRunner.Run("net", "use * /delete /y", 6000);
+            }
+
+            // Also clear cached SMB sessions in the non-elevated Explorer session!
+            try
+            {
+                string clrCmd = Path.Combine(Path.GetTempPath(), "net32_clear_creds.cmd");
+                string body = string.IsNullOrWhiteSpace(hostFilter)
+                    ? "@echo off\r\nnet use * /delete /y >nul 2>&1\r\n"
+                    : string.Format("@echo off\r\ncmdkey /delete:{0} >nul 2>&1\r\nnet use \\\\{0}\\IPC$ /delete /y >nul 2>&1\r\nnet use \\\\{0} /delete /y >nul 2>&1\r\n", hostFilter.Trim());
+                File.WriteAllText(clrCmd, body, System.Text.Encoding.Default);
+                CommandRunner.Run("runas", string.Format("/trustlevel:0x20000 \"cmd /c \\\"{0}\\\"\"", clrCmd), 6000);
+                try { File.Delete(clrCmd); } catch { }
+            }
+            catch { }
+
+            if (string.IsNullOrWhiteSpace(hostFilter) ||
+                string.Equals(hostFilter.Trim(), LastConnectedHost, StringComparison.OrdinalIgnoreCase))
+            {
+                LastConnectedHost = "";
+                LastConnectedUser = "";
+                LastConnectedPass = "";
+            }
+
+            return string.Format("✔ کش نام کاربری و رمزهای قدیمی و نشست‌های SMB پاک‌سازی شد ({0} مورد از Credential Manager حذف گردید).", removedCreds);
+        }
+
         public static void EnsureLinkedConnectionsEnabled()
         {
             try
@@ -139,8 +209,8 @@ namespace Net32.Services
             // Save credential in Windows Credential Manager so BOTH Explorer and elevated processes authenticate seamlessly
             if (!string.IsNullOrEmpty(host) && !string.IsNullOrEmpty(effUser))
             {
+                ClearAllCachedCredentials(host);
                 RememberPeerCredentials(host, effUser, effPass);
-                CommandRunner.Run("cmdkey", "/delete:" + host);
                 CommandRunner.Run("cmdkey", string.Format("/add:{0} /user:\"{1}\" /pass:\"{2}\"", host, effUser, effPass));
             }
 

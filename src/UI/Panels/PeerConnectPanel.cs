@@ -456,8 +456,7 @@ namespace Net32.UI.Panels
                         MessageBox.Show("نام کاربری را وارد کنید.", "توجه", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
                     }
-                    CommandRunner.Run("cmdkey", "/delete:" + ip);
-                    CommandRunner.Run("net", "use * /delete /y");
+                    ShareService.ClearAllCachedCredentials(ip);
                     CommandResult r = CommandRunner.Run("cmdkey", string.Format("/add:{0} /user:\"{1}\" /pass:\"{2}\"", ip, u, pw));
                     if (r.Success)
                     {

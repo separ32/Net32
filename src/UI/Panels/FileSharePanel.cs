@@ -294,10 +294,28 @@ namespace Net32.UI.Panels
                 ShareService.OpenUncInExplorer(unc);
             };
 
+            Button btnClearCreds = Theme.CreateButton("🧹 پاک‌سازی کش رمزها", Theme.Danger, 155, 34);
+            btnClearCreds.Click += delegate
+            {
+                string unc = _txtMapUnc.Text.Trim();
+                string host = "";
+                if (unc.StartsWith("\\\\"))
+                {
+                    string rest = unc.Substring(2);
+                    int slash = rest.IndexOf('\\');
+                    host = slash > 0 ? rest.Substring(0, slash) : rest;
+                }
+                string msg = ShareService.ClearAllCachedCredentials(host);
+                _txtMapUser.Text = "";
+                _txtMapPass.Text = "";
+                MessageBox.Show(msg, "پاک‌سازی کش اعتبارنامه", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+
             mapRow2.Controls.Add(MakeLbl("رمز عبور (اختیاری):"));
             mapRow2.Controls.Add(_txtMapPass);
             mapRow2.Controls.Add(btnMap);
             mapRow2.Controls.Add(btnOpenDirect);
+            mapRow2.Controls.Add(btnClearCreds);
 
             mapCard.Controls.Add(mapRow2);
             mapCard.Controls.Add(mapRow1);
