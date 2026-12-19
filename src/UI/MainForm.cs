@@ -34,12 +34,15 @@ namespace Net32.UI
         private PeerConnectPanel _peerPanel;
         private IpAndIcsPanel _ipPanel;
         private FileSharePanel _sharePanel;
+        private TopologyPlannerPanel _topologyPanel;
         private ServicesManagerPanel _servicesPanel;
         private RepairToolsPanel _repairPanel;
         private TerminalPanel _terminalPanel;
         private HelpAndUpdatePanel _helpPanel;
 
-        public MainForm(AppConfig config)
+        public MainForm(AppConfig config) : this(config, null) { }
+
+        public MainForm(AppConfig config, string initialProfilePath)
         {
             _config = config;
             _peerService = new PeerNetworkService(_config);
@@ -54,7 +57,16 @@ namespace Net32.UI
 
             BuildLayout();
             InitializePanels();
-            NavigateTo("dashboard");
+
+            if (!string.IsNullOrEmpty(initialProfilePath) && File.Exists(initialProfilePath))
+            {
+                NavigateTo("topology");
+                _topologyPanel.LoadProfileFromFile(initialProfilePath);
+            }
+            else
+            {
+                NavigateTo("dashboard");
+            }
 
             _peerService.FileReceived += OnPeerFileReceived;
             _peerService.PeerAutoHealed += OnPeerAutoHealed;
@@ -118,10 +130,10 @@ namespace Net32.UI
             AddNavButton(navStack, "connect", "🔗  ارتباط، فایل و نت");
             AddNavButton(navStack, "dashboard", "🏠  شروع و رفع خودکار");
 
-            Button btnWizard = Theme.CreateButton("⚙ تغییر سناریو", Theme.Purple, 178, 34);
+            Button btnWizard = Theme.CreateButton("🧠 دستیار هوشمند شبکه", Theme.Purple, 178, 36);
             btnWizard.Dock = DockStyle.Bottom;
-            btnWizard.Font = Theme.FontSmall;
-            btnWizard.Click += delegate(object s, EventArgs e) { OpenScenarioWizard(); };
+            btnWizard.Font = Theme.FontBodyBold;
+            btnWizard.Click += delegate(object s, EventArgs e) { OpenNetworkAssistant(); };
 
             _sidebar.Controls.Add(navStack);
             _sidebar.Controls.Add(brandBox);
@@ -234,19 +246,27 @@ namespace Net32.UI
 
         private void InitializePanels()
         {
-            _dashboardPanel = new DashboardPanel(_config, NavigateTo, OpenScenarioWizard);
+            _dashboardPanel = new DashboardPanel(_config, NavigateTo, OpenNetworkAssistant);
             _checklistPanel = new ChecklistPanel(_config);
             _peerPanel = new PeerConnectPanel(_config, _peerService);
             _ipPanel = new IpAndIcsPanel();
             _sharePanel = new FileSharePanel();
+            _topologyPanel = new TopologyPlannerPanel(_config, _peerService, delegate
+            {
+                _lblHeaderRole.Text = FormatHeaderRole();
+                _dashboardPanel.RefreshSystemSummary();
+                _ipPanel.RefreshAdapters();
+                _checklistPanel.RunChecksAsync();
+            });
             _servicesPanel = new ServicesManagerPanel();
             _repairPanel = new RepairToolsPanel();
             _terminalPanel = new TerminalPanel();
             _helpPanel = new HelpAndUpdatePanel();
 
-            // Group 1: Connect, Share & Internet
+            // Group 1: Connect, Share, Internet & Multi-PC Topology
             _connectGroup = new TabGroupPanel();
-            _connectGroup.AddSubTab("peer", "🔗 ارتباط و ارسال فایل", _peerPanel);
+            _connectGroup.AddSubTab("peer", "🔗 ارتباط و فایل", _peerPanel);
+            _connectGroup.AddSubTab("topology", "🗺 توپولوژی چندسیستمی", _topologyPanel);
             _connectGroup.AddSubTab("share", "📁 اشتراک پوشه", _sharePanel);
             _connectGroup.AddSubTab("ipics", "🌐 آی‌پی، وایرلس و ICS", _ipPanel);
 
@@ -277,7 +297,7 @@ namespace Net32.UI
         {
             // Support direct deep-links from Dashboard quick buttons
             string mainKey = key;
-            if (key == "peer" || key == "share" || key == "ipics")
+            if (key == "peer" || key == "topology" || key == "share" || key == "ipics")
             {
                 mainKey = "connect";
                 _connectGroup.SelectSubTab(key);
@@ -312,6 +332,7 @@ namespace Net32.UI
                 _peerPanel.ScanPeers();
                 _ipPanel.RefreshAdapters();
                 _sharePanel.RefreshShares();
+                _topologyPanel.RefreshImportAdapters();
             }
             else if (mainKey == "checks")
             {
@@ -334,6 +355,25 @@ namespace Net32.UI
                     });
                 }
             });
+        }
+
+        private void OpenNetworkAssistant()
+        {
+            using (NetworkAssistantForm assistant = new NetworkAssistantForm(_config))
+            {
+                if (assistant.ShowDialog(this) == DialogResult.OK)
+                {
+                    if (assistant.WantsTopologyPlanner)
+                    {
+                        NavigateTo("topology");
+                        return;
+                    }
+                    _lblHeaderRole.Text = FormatHeaderRole();
+                    _dashboardPanel.RefreshSystemSummary();
+                    _checklistPanel.RunChecksAsync();
+                    _ipPanel.RefreshAdapters();
+                }
+            }
         }
 
         private void OpenScenarioWizard()

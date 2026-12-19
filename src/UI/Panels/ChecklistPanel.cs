@@ -246,7 +246,7 @@ namespace Net32.UI.Panels
             ThreadPool.QueueUserWorkItem(delegate
             {
                 string msg;
-                bool ok = DiagnosticsService.FixCheckItem(item.Id, _config.PreferredWorkgroup, out msg);
+                bool ok = DiagnosticsService.FixCheckItem(item.Id, _config, out msg);
                 if (!this.IsDisposed && this.IsHandleCreated)
                 {
                     this.BeginInvoke((MethodInvoker)delegate
@@ -269,7 +269,7 @@ namespace Net32.UI.Panels
                     if (item.Status != CheckStatus.Ok && item.CanAutoFix)
                     {
                         string msg;
-                        if (DiagnosticsService.FixCheckItem(item.Id, _config.PreferredWorkgroup, out msg))
+                        if (DiagnosticsService.FixCheckItem(item.Id, _config, out msg))
                             fixedCount++;
                     }
                 }

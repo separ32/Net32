@@ -42,7 +42,7 @@ namespace Net32.UI.Panels
             {
                 Text = title,
                 Dock = DockStyle.Right,
-                Width = 175,
+                Width = 152,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Theme.BgCard,
                 ForeColor = Theme.TextSecondary,

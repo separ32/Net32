@@ -10,12 +10,13 @@ namespace Net32
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
             UpdateService.EnsureTls12();
+            string initialProfile = (args != null && args.Length > 0) ? args[0] : null;
 
             // Double-check Administrator privileges (manifest handles UAC, this is a safety fallback)
             if (!SystemInfoService.IsAdministrator())
@@ -24,6 +25,7 @@ namespace Net32
                 {
                     ProcessStartInfo psi = new ProcessStartInfo();
                     psi.FileName = Application.ExecutablePath;
+                    psi.Arguments = string.IsNullOrEmpty(initialProfile) ? "" : "\"" + initialProfile + "\"";
                     psi.UseShellExecute = true;
                     psi.Verb = "runas";
                     Process.Start(psi);
@@ -41,50 +43,19 @@ namespace Net32
             }
 
             AppConfig config = AppConfig.Load();
-
-            // Show Scenario Selection Wizard on first launch
             if (!config.FirstRunCompleted || config.Scenario == ScenarioType.None)
             {
-                using (ScenarioWizardForm wizard = new ScenarioWizardForm(config))
-                {
-                    if (wizard.ShowDialog() == DialogResult.OK)
-                    {
-                        config.Scenario = wizard.SelectedScenario;
-                        config.Topology = wizard.SelectedTopology;
-                        config.IpMode = wizard.SelectedIpMode;
-                        config.PreferredIpPrefix = wizard.PreferredIpPrefix;
-                        config.PreferredWorkgroup = wizard.PreferredWorkgroup;
-                        config.PreferPrivateProfile = wizard.PreferPrivateProfile;
-                        config.FirstRunCompleted = true;
-                        config.Save();
+                config.Scenario = ScenarioType.FileSharingOnly;
+                config.FirstRunCompleted = true;
+                config.Save();
 
-                        if (wizard.RunAutoFixNow)
-                        {
-                            string dummy;
-                            DiagnosticsService.FixFirewallNet32Ports(out dummy);
-                            DiagnosticsService.FixCheckItem("fw_ping", config.PreferredWorkgroup, out dummy);
-                            DiagnosticsService.FixCheckItem("fw_smb", config.PreferredWorkgroup, out dummy);
-                            DiagnosticsService.FixCheckItem("core_services", config.PreferredWorkgroup, out dummy);
-                            DiagnosticsService.FixCheckItem("smb2", config.PreferredWorkgroup, out dummy);
-                            if (!SystemInfoService.IsWindows7())
-                            {
-                                DiagnosticsService.FixCheckItem("guest_auth", config.PreferredWorkgroup, out dummy);
-                                DiagnosticsService.FixCheckItem("smb_signing", config.PreferredWorkgroup, out dummy);
-                            }
-                            if (config.PreferPrivateProfile)
-                            {
-                                DiagnosticsService.FixCheckItem("net_profile", config.PreferredWorkgroup, out dummy);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        return;
-                    }
-                }
+                // Silently open Net32 peer & ping ports on first launch so auto-discovery works immediately without a popup!
+                string dummy;
+                DiagnosticsService.FixFirewallNet32Ports(out dummy);
+                DiagnosticsService.FixCheckItem("fw_ping", config, out dummy);
             }
 
-            Application.Run(new MainForm(config));
+            Application.Run(new MainForm(config, initialProfile));
         }
     }
 }

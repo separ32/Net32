@@ -92,6 +92,14 @@ namespace Net32.Services
 
         public static bool FixCheckItem(string itemId, string preferredWorkgroup, out string message)
         {
+            AppConfig tmp = new AppConfig();
+            tmp.PreferredWorkgroup = preferredWorkgroup;
+            return FixCheckItem(itemId, tmp, out message);
+        }
+
+        public static bool FixCheckItem(string itemId, AppConfig config, out string message)
+        {
+            string preferredWorkgroup = config != null ? config.PreferredWorkgroup : "WORKGROUP";
             message = "";
             try
             {
@@ -123,6 +131,8 @@ namespace Net32.Services
                         return NetworkConfigService.SetWorkgroup(
                             string.IsNullOrEmpty(preferredWorkgroup) ? "WORKGROUP" : preferredWorkgroup,
                             out message);
+                    case "ip_mode_check":
+                        return FixIpModeMatch(config, null, out message);
                     case "ics_service":
                         bool ok = EnsureServiceRunning("SharedAccess");
                         message = ok ? "سرویس SharedAccess (ICS) با موفقیت فعال شد." : "خطا در راه‌اندازی سرویس SharedAccess.";
@@ -818,24 +828,33 @@ namespace Net32.Services
             CheckItem item = new CheckItem();
             item.Id = "ip_mode_check";
             item.Category = "آی‌پی و رنج شبکه";
-            item.CanAutoFix = false;
+            item.CanAutoFix = true;
 
-            string ip = SystemInfoService.GetPrimaryLocalIp();
+            AdapterInfo primary = FindPrimaryPhysicalAdapter();
+            string ip = primary != null && !string.IsNullOrEmpty(primary.IpAddress)
+                ? primary.IpAddress
+                : SystemInfoService.GetPrimaryLocalIp();
+
             if (ipMode == IpModePreference.AutoDhcp)
             {
                 item.Title = "تطابق آی‌پی خودکار (حالت اتوماتیک / DHCP)";
                 item.Description = "شما حالت آی‌پی خودکار روی شبکه و Workgroup را انتخاب کرده‌اید.";
-                item.HelpTip = "اگر آی‌پی با 169.254 شروع شود، مودم یا سرور آی‌پی نداده است و باید DHCP یا کابل/وایرلس را چک کنید.";
+                item.HelpTip = "اگر قبلاً روی کارت شبکه آی‌پی استاتیک دستی ست شده یا آی‌پی 169.254 گرفته باشد، با اصلاح خودکار به حالت DHCP برمی‌گردد و آی‌پی جدید دریافت می‌کند.";
 
                 if (ip.StartsWith("169.254.") || ip == "127.0.0.1")
                 {
                     item.Status = CheckStatus.Error;
-                    item.StatusDetail = "آی‌پی معتبر از مودم دریافت نشده است (" + ip + ").";
+                    item.StatusDetail = "آی‌پی معتبر دریافت نشده است (" + ip + ") — قابل اصلاح خودکار به DHCP.";
+                }
+                else if (primary != null && !primary.DhcpEnabled)
+                {
+                    item.Status = CheckStatus.Warning;
+                    item.StatusDetail = string.Format("کارت «{0}» روی آی‌پی ثابت دستی ({1}) مانده است در حالی که حالت DHCP انتخاب شده.", primary.Name, ip);
                 }
                 else
                 {
                     item.Status = CheckStatus.Ok;
-                    item.StatusDetail = "آی‌پی فعلی روی شبکه: " + ip + " (سالم)";
+                    item.StatusDetail = "آی‌پی خودکار DHCP فعال و سالم است (" + ip + ").";
                 }
             }
             else
@@ -843,7 +862,7 @@ namespace Net32.Services
                 string prefix = string.IsNullOrEmpty(preferredPrefix) ? "192.168.137" : preferredPrefix.TrimEnd('.');
                 item.Title = "تطابق رنج آی‌پی ثابت (" + prefix + ".x)";
                 item.Description = "شما حالت شبکه با رنج آی‌پی ثابت دستی را انتخاب کرده‌اید.";
-                item.HelpTip = "از تب «آی‌پی، وایرلس و ICS» می‌توانید با یک کلیک پریست آی‌پی ثابت را اعمال کنید.";
+                item.HelpTip = "با اصلاح خودکار، آی‌پی کارت شبکه روی رنج انتخابی شما (سرور .1 یا کلاینت .2 + Gateway و DNS) تنظیم می‌شود.";
 
                 if (ip.StartsWith(prefix + "."))
                 {
@@ -853,10 +872,70 @@ namespace Net32.Services
                 else
                 {
                     item.Status = CheckStatus.Warning;
-                    item.StatusDetail = string.Format("آی‌پی فعلی ({0}) با رنج انتخابی ({1}.x) متفاوت است.", ip, prefix);
+                    item.StatusDetail = string.Format("آی‌پی فعلی ({0}) با رنج انتخابی ({1}.x) ناهماهنگ است — قابل اصلاح خودکار.", ip, prefix);
                 }
             }
             return item;
+        }
+
+        public static AdapterInfo FindPrimaryPhysicalAdapter()
+        {
+            List<AdapterInfo> list = NetworkConfigService.GetNetworkAdapters();
+            AdapterInfo fallback = null;
+            foreach (AdapterInfo a in list)
+            {
+                string desc = (a.Description ?? "").ToLowerInvariant();
+                bool isVirtual = desc.Contains("virtual") || desc.Contains("vmware") ||
+                                 desc.Contains("hyper-v") || desc.Contains("tap-") ||
+                                 desc.Contains("vpn") || desc.Contains("loopback");
+                if (a.Status == "متصل" && !isVirtual)
+                    return a;
+                if (fallback == null && !isVirtual)
+                    fallback = a;
+            }
+            return fallback ?? (list.Count > 0 ? list[0] : null);
+        }
+
+        public static bool FixIpModeMatch(AppConfig config, string explicitAdapterName, out string message)
+        {
+            message = "";
+            string adapterName = explicitAdapterName;
+            if (string.IsNullOrEmpty(adapterName))
+            {
+                AdapterInfo primary = FindPrimaryPhysicalAdapter();
+                if (primary == null)
+                {
+                    message = "هیچ کارت شبکه فعالی برای تنظیم آی‌پی یافت نشد.";
+                    return false;
+                }
+                adapterName = primary.Name;
+            }
+
+            IpModePreference mode = config != null ? config.IpMode : IpModePreference.AutoDhcp;
+            if (mode == IpModePreference.AutoDhcp)
+            {
+                CommandResult res = NetworkConfigService.SetDhcp(adapterName);
+                CommandRunner.Run("ipconfig", "/renew", 15000);
+                message = res.Success
+                    ? string.Format("کارت شبکه «{0}» به حالت خودکار (DHCP) برگشت و آی‌پی جدید دریافت شد.", adapterName)
+                    : "خطا در تنظیم DHCP: " + res.StdErr;
+                return res.Success;
+            }
+            else
+            {
+                string prefix = (config != null && !string.IsNullOrEmpty(config.PreferredIpPrefix))
+                    ? config.PreferredIpPrefix.Trim().TrimEnd('.')
+                    : "192.168.137";
+                bool isClient = config != null && config.Scenario == ScenarioType.Client;
+                string ip = prefix + (isClient ? ".2" : ".1");
+                string gw = isClient ? (prefix + ".1") : "";
+                CommandResult res = NetworkConfigService.SetStaticIp(adapterName, ip, "255.255.255.0", gw, "8.8.8.8", "1.1.1.1");
+                message = res.Success
+                    ? string.Format("آی‌پی ثابت کارت «{0}» روی {1} (Subnet 255.255.255.0{2}) تنظیم شد.",
+                        adapterName, ip, string.IsNullOrEmpty(gw) ? "" : " | Gateway " + gw)
+                    : "خطا در تنظیم آی‌پی ثابت: " + res.StdOut + " " + res.StdErr;
+                return res.Success;
+            }
         }
 
         private static CheckItem CheckWirelessServiceAndTopology(ConnectionTopology topology)

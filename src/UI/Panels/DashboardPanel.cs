@@ -66,7 +66,7 @@ namespace Net32.UI.Panels
             scenarioCard.Dock = DockStyle.Top;
             scenarioCard.Height = 104;
 
-            Button btnChangeWizard = Theme.CreateButton("⚙ تغییر سناریو / تنظیمات", Theme.Purple, 185, 36);
+            Button btnChangeWizard = Theme.CreateButton("🧠 دستیار هوشمند شبکه", Theme.Purple, 195, 38);
             btnChangeWizard.Location = new Point(16, 32);
             btnChangeWizard.Anchor = AnchorStyles.Left | AnchorStyles.Top;
             btnChangeWizard.Click += delegate(object s, EventArgs e) { if (_openWizard != null) _openWizard(); };
@@ -180,9 +180,9 @@ namespace Net32.UI.Panels
                 Padding = new Padding(0, 6, 0, 0)
             };
 
+            flow.Controls.Add(CreateQuickActionButton("🗺 طراحی توپولوژی چندسیستمی و ایمپورت", Theme.Purple, "topology"));
             flow.Controls.Add(CreateQuickActionButton("🔗 ارتباط، ارسال فایل و تست پینگ/نت", Theme.Accent, "peer"));
-            flow.Controls.Add(CreateQuickActionButton("📁 اشتراک‌گذاری سریع پوشه", Theme.Warning, "share"));
-            flow.Controls.Add(CreateQuickActionButton("🌐 آی‌پی، وایرلس و هات‌اسپات (ICS)", Theme.Purple, "ipics"));
+            flow.Controls.Add(CreateQuickActionButton("📁 اشتراک‌گذاری پوشه و آی‌پی/ICS", Theme.Warning, "share"));
             flow.Controls.Add(CreateQuickActionButton("✔ چک‌لیست و 14 سرویس ویندوز", Theme.Success, "checklist"));
             flow.Controls.Add(CreateQuickActionButton("⌨ ترمینال زنده و ریست شبکه", Theme.Indigo, "terminal"));
             flow.Controls.Add(CreateQuickActionButton("📘 راهنما و آپدیت گیت‌هاب", Color.FromArgb(71, 85, 105), "help"));
@@ -303,8 +303,29 @@ namespace Net32.UI.Panels
                     }
                     else if (item.CanAutoFix)
                     {
+                        if (item.Id == "ip_mode_check")
+                        {
+                            DialogResult askIp = DialogResult.No;
+                            if (!this.IsDisposed && this.IsHandleCreated)
+                            {
+                                this.Invoke((MethodInvoker)delegate
+                                {
+                                    askIp = MessageBox.Show(
+                                        "ناهماهنگی در آی‌پی کارت شبکه شناسایی شد:\n" + item.StatusDetail + "\n\nآیا آی‌پی کارت شبکه به صورت خودکار هماهنگ و اصلاح شود؟",
+                                        "تایید اصلاح خودکار آی‌پی",
+                                        MessageBoxButtons.YesNo,
+                                        MessageBoxIcon.Question);
+                                });
+                            }
+                            if (askIp != DialogResult.Yes)
+                            {
+                                manualNotes.Add(item.Title + " ← به انتخاب شما تغییر داده نشد (از دکمه دستیار هوشمند یا تب آی‌پی قابل اصلاح است).");
+                                continue;
+                            }
+                        }
+
                         string msg;
-                        if (DiagnosticsService.FixCheckItem(item.Id, _config.PreferredWorkgroup, out msg))
+                        if (DiagnosticsService.FixCheckItem(item.Id, _config, out msg))
                         {
                             fixedCount++;
                             sb.AppendLine("✔ اصلاح خودکار انجام شد: " + item.Title);
