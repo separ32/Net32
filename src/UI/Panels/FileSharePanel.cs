@@ -369,7 +369,7 @@ namespace Net32.UI.Panels
                 MessageBox.Show(msg, "پاک‌سازی کش اعتبارنامه", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
 
-            mapRow2.Controls.Add(MakeLbl("رمز عبور (اختیاری):"));
+            mapRow2.Controls.Add(MakeLbl("رمز ورود ویندوز مقابل (نه پین ۴ رقمی):"));
             mapRow2.Controls.Add(_txtMapPass);
             mapRow2.Controls.Add(btnMap);
             mapRow2.Controls.Add(btnOpenDirect);
@@ -408,11 +408,13 @@ namespace Net32.UI.Panels
             }
 
             string detectedUser = "";
+            string altMsaUser = "";
             foreach (PeerInfo p in _peerService.GetDiscoveredPeers())
             {
-                if (p.IpAddress == host && !string.IsNullOrEmpty(p.WindowsUserHint))
+                if (p.IpAddress == host)
                 {
-                    detectedUser = p.WindowsUserHint;
+                    if (!string.IsNullOrEmpty(p.WindowsUserHint)) detectedUser = p.WindowsUserHint;
+                    if (!string.IsNullOrEmpty(p.MicrosoftAccountHint)) altMsaUser = p.MicrosoftAccountHint;
                     break;
                 }
             }
@@ -421,9 +423,13 @@ namespace Net32.UI.Panels
                 Cursor.Current = Cursors.WaitCursor;
                 PeerInfo live = _peerService.QueryPeerInfo(host, 2000);
                 Cursor.Current = Cursors.Default;
-                if (live != null && !string.IsNullOrEmpty(live.WindowsUserHint))
-                    detectedUser = live.WindowsUserHint;
+                if (live != null)
+                {
+                    if (!string.IsNullOrEmpty(live.WindowsUserHint)) detectedUser = live.WindowsUserHint;
+                    if (!string.IsNullOrEmpty(live.MicrosoftAccountHint)) altMsaUser = live.MicrosoftAccountHint;
+                }
             }
+            ShareService.LastConnectedAltUser = altMsaUser;
 
             if (!string.IsNullOrEmpty(detectedUser))
             {

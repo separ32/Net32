@@ -83,6 +83,7 @@ namespace Net32.Services
             info.HasInternet = SystemInfoService.CheckInternetAccess();
             info.SmbPortOpen = SystemInfoService.IsTcpPortOpen("127.0.0.1", 445, 500);
             info.WindowsUserHint = SystemInfoService.GetCurrentLoginHint();
+            info.MicrosoftAccountHint = SystemInfoService.GetMicrosoftAccountHint();
             info.LastSeen = DateTime.Now;
 
             List<ShareInfo> shares = ShareService.GetShares();

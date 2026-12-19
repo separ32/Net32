@@ -11,6 +11,7 @@ namespace Net32.Services
     {
         public static string LastConnectedHost { get; set; }
         public static string LastConnectedUser { get; set; }
+        public static string LastConnectedAltUser { get; set; }
         public static string LastConnectedPass { get; set; }
 
         public static void RememberPeerCredentials(string host, string user, string pass)
@@ -281,6 +282,17 @@ namespace Net32.Services
                     CommandRunner.Run("net", string.Format("use \\\\{0} /delete /y", host));
                 }
                 res = CommandRunner.Run("net", string.Format("use {0} \"{1}\" /user:\"{2}\" \"{3}\" /persistent:yes", letter, cleanUnc, effUser, effPass));
+
+                // Smart auto-fallback: if MACHINE\User failed and peer has a MicrosoftAccount\email, try it automatically!
+                if (!res.Success && !string.IsNullOrEmpty(LastConnectedAltUser) &&
+                    !string.Equals(effUser, LastConnectedAltUser, StringComparison.OrdinalIgnoreCase))
+                {
+                    ClearAllCachedCredentials(host);
+                    effUser = LastConnectedAltUser;
+                    RememberPeerCredentials(host, effUser, effPass);
+                    CommandRunner.Run("cmdkey", string.Format("/add:{0} /user:\"{1}\" /pass:\"{2}\"", host, effUser, effPass));
+                    res = CommandRunner.Run("net", string.Format("use {0} \"{1}\" /user:\"{2}\" \"{3}\" /persistent:yes", letter, cleanUnc, effUser, effPass));
+                }
             }
 
             // 2. Also map in the non-elevated Explorer session via clean temp .cmd (zero quote-escaping bugs!)
