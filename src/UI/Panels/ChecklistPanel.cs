@@ -130,7 +130,7 @@ namespace Net32.UI.Panels
             SetBusy(true, "در حال بررسی تنظیمات شبکه...");
             ThreadPool.QueueUserWorkItem(delegate
             {
-                List<CheckItem> results = DiagnosticsService.RunChecklist(_config.Scenario, _config.PreferredWorkgroup);
+                List<CheckItem> results = DiagnosticsService.RunChecklist(_config);
                 if (!this.IsDisposed && this.IsHandleCreated)
                 {
                     this.BeginInvoke((MethodInvoker)delegate

@@ -31,6 +31,9 @@ namespace Net32.Services
                     info.Status = ni.OperationalStatus == OperationalStatus.Up ? "متصل" : "قطع";
                     info.SpeedMbps = ni.Speed > 0 ? (ni.Speed / 1000000L) : 0;
                     info.AdapterType = ni.NetworkInterfaceType.ToString();
+                    info.IsWireless = ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ||
+                                      (ni.Name != null && ni.Name.IndexOf("wi-fi", StringComparison.OrdinalIgnoreCase) >= 0) ||
+                                      (ni.Description != null && ni.Description.IndexOf("wireless", StringComparison.OrdinalIgnoreCase) >= 0);
                     info.MacAddress = FormatMac(ni.GetPhysicalAddress());
 
                     IPInterfaceProperties props = ni.GetIPProperties();
@@ -313,15 +316,26 @@ namespace Net32.Services
             StringBuilder sb = new StringBuilder();
             switch (action)
             {
+                case "ipconfigall":
+                    sb.AppendLine(CommandRunner.Run("ipconfig", "/all").StdOut);
+                    break;
                 case "flushdns":
                     sb.AppendLine(CommandRunner.Run("ipconfig", "/flushdns").StdOut);
+                    break;
+                case "registerdns":
+                    sb.AppendLine(CommandRunner.Run("ipconfig", "/registerdns").StdOut);
                     break;
                 case "renewip":
                     sb.AppendLine(CommandRunner.Run("ipconfig", "/release").StdOut);
                     sb.AppendLine(CommandRunner.Run("ipconfig", "/renew").StdOut);
                     break;
+                case "nbtstat":
+                    sb.AppendLine(CommandRunner.Run("nbtstat", "-R").StdOut);
+                    sb.AppendLine(CommandRunner.Run("nbtstat", "-RR").StdOut);
+                    break;
                 case "cleararp":
                     sb.AppendLine(CommandRunner.Run("netsh", "interface ip delete arpcache").StdOut);
+                    sb.AppendLine(CommandRunner.Run("arp", "-d *").StdOut);
                     break;
                 case "winsock":
                     sb.AppendLine(CommandRunner.Run("netsh", "winsock reset").StdOut);
@@ -329,18 +343,98 @@ namespace Net32.Services
                     break;
                 case "tcpip":
                     sb.AppendLine(CommandRunner.Run("netsh", "int ip reset").StdOut);
+                    sb.AppendLine(CommandRunner.Run("netsh", "int ipv4 reset").StdOut);
+                    sb.AppendLine(CommandRunner.Run("netsh", "int ipv6 reset").StdOut);
                     sb.AppendLine("برای اعمال کامل ریست TCP/IP، سیستم را ریستارت کنید.");
                     break;
+                case "fullreset":
+                    sb.AppendLine("=== شروع ریست جامع و کامل شبکه ===");
+                    sb.AppendLine(CommandRunner.Run("ipconfig", "/flushdns").StdOut);
+                    sb.AppendLine(CommandRunner.Run("ipconfig", "/registerdns").StdOut);
+                    sb.AppendLine(CommandRunner.Run("nbtstat", "-R").StdOut);
+                    sb.AppendLine(CommandRunner.Run("nbtstat", "-RR").StdOut);
+                    sb.AppendLine(CommandRunner.Run("netsh", "interface ip delete arpcache").StdOut);
+                    sb.AppendLine(CommandRunner.Run("netsh", "winsock reset").StdOut);
+                    sb.AppendLine(CommandRunner.Run("netsh", "int ip reset").StdOut);
+                    sb.AppendLine(CommandRunner.Run("netsh", "int ipv4 reset").StdOut);
+                    sb.AppendLine(CommandRunner.Run("ipconfig", "/release").StdOut);
+                    sb.AppendLine(CommandRunner.Run("ipconfig", "/renew").StdOut);
+                    sb.AppendLine("✔ تمام دستورات ریست شبکه اجرا شد. برای اعمال نهایی Winsock/TCP-IP سیستم را یک‌بار ریستارت کنید.");
+                    break;
                 case "restartservices":
-                    string[] services = new string[] { "LanmanServer", "LanmanWorkstation", "fdPHost", "FDResPub", "SSDPSRV", "upnphost" };
+                    string[] services = new string[]
+                    {
+                        "LanmanServer", "LanmanWorkstation", "fdPHost", "FDResPub",
+                        "SSDPSRV", "upnphost", "lmhosts", "Dnscache", "Dhcp", "NlaSvc", "netprofm"
+                    };
                     foreach (string svc in services)
                     {
                         bool ok = DiagnosticsService.EnsureServiceRunning(svc);
-                        sb.AppendLine(svc + ": " + (ok ? "فعال شد" : "در دسترس نیست / خطا"));
+                        sb.AppendLine(svc + ": " + (ok ? "فعال شد ✔" : "در دسترس نیست / خطا"));
                     }
                     break;
             }
             return sb.ToString().Trim();
+        }
+
+        public static bool StartWifiHostedNetwork(string ssid, string password, out string message)
+        {
+            message = "";
+            if (string.IsNullOrWhiteSpace(ssid))
+            {
+                message = "نام شبکه وای‌فای (SSID) را وارد کنید.";
+                return false;
+            }
+            if (string.IsNullOrEmpty(password) || password.Length < 8)
+            {
+                message = "رمز عبور هات‌اسپات وایرلس باید حداقل 8 کاراکتر باشد.";
+                return false;
+            }
+
+            DiagnosticsService.EnsureServiceRunning("WlanSvc");
+            DiagnosticsService.EnsureServiceRunning("SharedAccess");
+
+            CommandResult r1 = CommandRunner.Run("netsh", string.Format("wlan set hostednetwork mode=allow ssid=\"{0}\" key=\"{1}\"", ssid.Trim(), password));
+            if (!r1.Success)
+            {
+                message = "کارت وایرلس این سیستم از Hosted Network کلاسیک پشتیبانی نمی‌کند (رایج در ویندوز 10/11 جدید).\nاز دکمه «باز کردن Mobile Hotspot ویندوز» استفاده کنید.\nجزئیات: " + r1.StdOut + " " + r1.StdErr;
+                return false;
+            }
+
+            CommandResult r2 = CommandRunner.Run("netsh", "wlan start hostednetwork");
+            if (r2.Success)
+            {
+                message = string.Format("هات‌اسپات وایرلس «{0}» با موفقیت روشن شد!\nاکنون سیستم دوم می‌تواند با وای‌فای به آن متصل شود و از بخش ICS اینترنت لن یا وایرلس را روی آن شیر کنید.", ssid.Trim());
+                return true;
+            }
+
+            message = "راه‌اندازی Hosted Network ناموفق بود:\n" + r2.StdOut + "\n" + r2.StdErr + "\nپیشنهاد در ویندوز 10/11: از Mobile Hotspot ویندوز استفاده کنید.";
+            return false;
+        }
+
+        public static bool StopWifiHostedNetwork(out string message)
+        {
+            CommandResult r = CommandRunner.Run("netsh", "wlan stop hostednetwork");
+            message = r.Success ? "هات‌اسپات وایرلس (Hosted Network) متوقف شد." : "خطا در توقف هات‌اسپات: " + r.StdOut + " " + r.StdErr;
+            return r.Success;
+        }
+
+        public static void OpenWindowsHotspotSettings()
+        {
+            try
+            {
+                if (SystemInfoService.IsWindows10Or11())
+                {
+                    System.Diagnostics.Process.Start("ms-settings:network-mobilehotspot");
+                }
+                else
+                {
+                    System.Diagnostics.Process.Start("ncpa.cpl");
+                }
+            }
+            catch
+            {
+            }
         }
     }
 }

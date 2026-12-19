@@ -20,6 +20,8 @@ namespace Net32.UI.Panels
 
         private ComboBox _cbIcsInternet;
         private ComboBox _cbIcsLan;
+        private TextBox _txtHotspotSsid;
+        private TextBox _txtHotspotPass;
 
         public IpAndIcsPanel()
         {
@@ -64,6 +66,7 @@ namespace Net32.UI.Panels
             _adapterGrid = new DataGridView { Dock = DockStyle.Fill };
             Theme.StyleDataGrid(_adapterGrid);
             _adapterGrid.Columns.Add("Name", "نام کارت");
+            _adapterGrid.Columns.Add("Type", "نوع");
             _adapterGrid.Columns.Add("Status", "وضعیت");
             _adapterGrid.Columns.Add("IP", "آی‌پی");
             _adapterGrid.Columns.Add("Gateway", "Gateway");
@@ -234,6 +237,78 @@ namespace Net32.UI.Panels
             icsCard.Controls.Add(icsRow1);
             icsCard.Controls.Add(lblIcsTitle);
 
+            // Wireless Hotspot Card (LAN+Wi-Fi & Wi-Fi+Wi-Fi)
+            Panel wifiCard = Theme.CreateAccentCard(14, Theme.Indigo);
+            wifiCard.Dock = DockStyle.Top;
+            wifiCard.Height = 135;
+
+            Label lblWifiTitle = new Label
+            {
+                Text = "هات‌اسپات وایرلس (مخصوص ترکیب لن + وایرلس و وایرلس + وایرلس)",
+                Font = Theme.FontSubtitle,
+                ForeColor = Theme.AccentHover,
+                BackColor = Color.Transparent,
+                Dock = DockStyle.Top,
+                Height = 26,
+                TextAlign = ContentAlignment.MiddleRight
+            };
+
+            FlowLayoutPanel wifiRow1 = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 38,
+                FlowDirection = FlowDirection.RightToLeft,
+                BackColor = Color.Transparent,
+                Padding = new Padding(0, 4, 0, 0)
+            };
+
+            _txtHotspotSsid = Theme.CreateInput("Net32_Hotspot", 160); _txtHotspotSsid.RightToLeft = RightToLeft.No;
+            _txtHotspotPass = Theme.CreateInput("Net32Pass123", 150); _txtHotspotPass.RightToLeft = RightToLeft.No;
+
+            wifiRow1.Controls.Add(MakeFieldLabel("نام وای‌فای (SSID):"));
+            wifiRow1.Controls.Add(_txtHotspotSsid);
+            wifiRow1.Controls.Add(MakeFieldLabel("رمز عبور (حداقل 8 کاراکتر):"));
+            wifiRow1.Controls.Add(_txtHotspotPass);
+
+            FlowLayoutPanel wifiRow2 = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 42,
+                FlowDirection = FlowDirection.RightToLeft,
+                BackColor = Color.Transparent,
+                Padding = new Padding(0, 6, 0, 0)
+            };
+
+            Button btnStartHotspot = Theme.CreateButton("📶 روشن کردن هات‌اسپات (Win 7/8/10)", Theme.Success, 235, 32);
+            btnStartHotspot.Click += delegate(object s, EventArgs e)
+            {
+                string msg;
+                bool ok = NetworkConfigService.StartWifiHostedNetwork(_txtHotspotSsid.Text.Trim(), _txtHotspotPass.Text, out msg);
+                MessageBox.Show(msg, ok ? "هات‌اسپات روشن شد" : "راهنمای هات‌اسپات", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                RefreshAdapters();
+            };
+
+            Button btnStopHotspot = Theme.CreateButton("خاموش کردن هات‌اسپات", Theme.Danger, 155, 32);
+            btnStopHotspot.Click += delegate(object s, EventArgs e)
+            {
+                string msg;
+                NetworkConfigService.StopWifiHostedNetwork(out msg);
+                MessageBox.Show(msg, "هات‌اسپات", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+
+            Button btnWinHotspot = Theme.CreateButton("⚙ Mobile Hotspot ویندوز 10/11", Theme.Indigo, 200, 32);
+            btnWinHotspot.Click += delegate(object s, EventArgs e) { NetworkConfigService.OpenWindowsHotspotSettings(); };
+
+            wifiRow2.Controls.Add(btnStartHotspot);
+            wifiRow2.Controls.Add(btnStopHotspot);
+            wifiRow2.Controls.Add(btnWinHotspot);
+
+            wifiCard.Controls.Add(wifiRow2);
+            wifiCard.Controls.Add(wifiRow1);
+            wifiCard.Controls.Add(lblWifiTitle);
+
+            this.Controls.Add(wifiCard);
+            this.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 10 });
             this.Controls.Add(icsCard);
             this.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 10 });
             this.Controls.Add(ipCard);
@@ -268,6 +343,7 @@ namespace Net32.UI.Panels
             {
                 _adapterGrid.Rows.Add(
                     a.Name,
+                    a.IsWireless ? "📶 وایرلس" : "🔌 لن",
                     a.Status,
                     string.IsNullOrEmpty(a.IpAddress) ? "-" : a.IpAddress,
                     string.IsNullOrEmpty(a.Gateway) ? "-" : a.Gateway,

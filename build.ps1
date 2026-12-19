@@ -15,6 +15,7 @@ if (-not (Test-Path $outDir)) {
 
 $outExe = Join-Path $outDir "Net32.exe"
 $manifest = Join-Path $PSScriptRoot "app.manifest"
+$iconFile = Join-Path $PSScriptRoot "assets\net32.ico"
 $sources = Get-ChildItem -Path (Join-Path $PSScriptRoot "src") -Filter "*.cs" -Recurse | ForEach-Object { $_.FullName }
 
 $argsList = @(
@@ -24,6 +25,7 @@ $argsList = @(
     "/optimize+",
     "/utf8output",
     "/win32manifest:$manifest",
+    "/win32icon:$iconFile",
     "/out:$outExe",
     "/r:System.dll",
     "/r:System.Core.dll",

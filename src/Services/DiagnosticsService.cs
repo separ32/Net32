@@ -8,13 +8,22 @@ namespace Net32.Services
 {
     public static class DiagnosticsService
     {
-        public static List<CheckItem> RunChecklist(ScenarioType scenario, string preferredWorkgroup)
+        public static List<CheckItem> RunChecklist(AppConfig config)
         {
+            ScenarioType scenario = config != null ? config.Scenario : ScenarioType.FileSharingOnly;
+            string preferredWorkgroup = config != null ? config.PreferredWorkgroup : "WORKGROUP";
+            ConnectionTopology topology = config != null ? config.Topology : ConnectionTopology.LanAndWifi;
+            IpModePreference ipMode = config != null ? config.IpMode : IpModePreference.AutoDhcp;
+            bool preferPrivate = config == null || config.PreferPrivateProfile;
+
             List<CheckItem> items = new List<CheckItem>();
             bool isWin7 = SystemInfoService.IsWindows7();
 
-            // 1. Network Profile Private
-            items.Add(CheckNetworkProfilePrivate());
+            // 1. Network Profile Private (only required if user prefers Private)
+            if (preferPrivate)
+            {
+                items.Add(CheckNetworkProfilePrivate());
+            }
 
             // 2. ICMP Ping Firewall Rule
             items.Add(CheckFirewallPing());
@@ -31,10 +40,11 @@ namespace Net32.Services
             // 6. SMBv2 Enabled (Crucial for Win7 <-> Win10/11)
             items.Add(CheckSmb2Enabled());
 
-            // 7. Insecure Guest Auth (Crucial on Win10/11 to access Win7 shares!)
+            // 7. Insecure Guest Auth & Win11 24H2 SMB Signing (Crucial on Win10/11 to access Win7 shares!)
             if (!isWin7)
             {
                 items.Add(CheckInsecureGuestAuth());
+                items.Add(CheckSmbSigningWin11());
             }
 
             // 8. NTLM / LAN Manager Compatibility (Win7 <-> Win10/11 auth)
@@ -49,7 +59,16 @@ namespace Net32.Services
             // 11. Workgroup Match
             items.Add(CheckWorkgroup(preferredWorkgroup));
 
-            // 12. Scenario-specific checks
+            // 12. IP Mode check (Auto DHCP vs Static IP Range)
+            items.Add(CheckIpModeMatch(ipMode, config != null ? config.PreferredIpPrefix : "192.168.137"));
+
+            // 13. Wireless / LAN+Wi-Fi specific check
+            if (topology == ConnectionTopology.LanAndWifi || topology == ConnectionTopology.WifiToWifi)
+            {
+                items.Add(CheckWirelessServiceAndTopology(topology));
+            }
+
+            // 14. Scenario-specific checks
             if (scenario == ScenarioType.Server)
             {
                 items.Add(CheckIcsService());
@@ -61,6 +80,14 @@ namespace Net32.Services
             }
 
             return items;
+        }
+
+        public static List<CheckItem> RunChecklist(ScenarioType scenario, string preferredWorkgroup)
+        {
+            AppConfig tmp = new AppConfig();
+            tmp.Scenario = scenario;
+            tmp.PreferredWorkgroup = preferredWorkgroup;
+            return RunChecklist(tmp);
         }
 
         public static bool FixCheckItem(string itemId, string preferredWorkgroup, out string message)
@@ -84,6 +111,8 @@ namespace Net32.Services
                         return FixSmb2Enabled(out message);
                     case "guest_auth":
                         return FixInsecureGuestAuth(out message);
+                    case "smb_signing":
+                        return FixSmbSigningWin11(out message);
                     case "lm_compat":
                         return FixLmCompatibility(out message);
                     case "guest_share":
@@ -98,6 +127,10 @@ namespace Net32.Services
                         bool ok = EnsureServiceRunning("SharedAccess");
                         message = ok ? "سرویس SharedAccess (ICS) با موفقیت فعال شد." : "خطا در راه‌اندازی سرویس SharedAccess.";
                         return ok;
+                    case "wlan_service":
+                        bool wok = EnsureServiceRunning("WlanSvc");
+                        message = wok ? "سرویس وایرلس ویندوز (WLAN AutoConfig) فعال شد." : "کارت یا سرویس وایرلس در این سیستم یافت نشد.";
+                        return wok;
                     default:
                         message = "این مورد نیاز به بررسی دستی دارد یا قابل اصلاح خودکار نیست.";
                         return false;
@@ -473,7 +506,67 @@ namespace Net32.Services
                 key.SetValue("AllowInsecureGuestAuth", 1, RegistryValueKind.DWord);
                 key.SetValue("RequireSecuritySignature", 0, RegistryValueKind.DWord);
             }
+            CommandRunner.EmitTerminalLine("✔ Registry: AllowInsecureGuestAuth=1 & RequireSecuritySignature=0 اعمال شد.");
             message = "گزینه AllowInsecureGuestAuth فعال شد. اکنون ویندوز 10/11 می‌تواند به پوشه‌های اشتراکی ویندوز 7 متصل شود.";
+            return true;
+        }
+
+        private static CheckItem CheckSmbSigningWin11()
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "smb_signing";
+            item.Category = "سازگاری ویندوز 11 (24H2) و 7";
+            item.Title = "تنظیم امضای دیجیتال SMB (رفع خطای معروف ویندوز 11 24H2)";
+            item.Description = "در ویندوز 11 نسخه 24H2 الزام SMB Signing باعث خطای رمز عبور اشتباه یا 0x80070035 هنگام اتصال به ویندوز 7/10 می‌شود.";
+            item.HelpTip = "تنظیم RequireSecuritySignature = 0 در LanmanWorkstation و LanmanServer این باگ معروف فروم مایکروسافت را برطرف می‌کند.";
+
+            try
+            {
+                int wReq = 0, sReq = 0;
+                using (RegistryKey wk = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters"))
+                {
+                    if (wk != null && wk.GetValue("RequireSecuritySignature") != null)
+                        wReq = Convert.ToInt32(wk.GetValue("RequireSecuritySignature"));
+                }
+                using (RegistryKey sk = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters"))
+                {
+                    if (sk != null && sk.GetValue("RequireSecuritySignature") != null)
+                        sReq = Convert.ToInt32(sk.GetValue("RequireSecuritySignature"));
+                }
+
+                if (wReq == 0 && sReq == 0)
+                {
+                    item.Status = CheckStatus.Ok;
+                    item.StatusDetail = "الزام اجباری SMB Signing غیرفعال است (سازگار با ویندوز 7/10).";
+                }
+                else
+                {
+                    item.Status = CheckStatus.Error;
+                    item.StatusDetail = "SMB Signing اجباری روشن است! (باعث خطای دسترسی در ویندوز 11 24H2 می‌شود)";
+                }
+            }
+            catch
+            {
+                item.Status = CheckStatus.Warning;
+                item.StatusDetail = "وضعیت SMB Signing قابل خواندن نبود.";
+            }
+            return item;
+        }
+
+        private static bool FixSmbSigningWin11(out string message)
+        {
+            using (RegistryKey wk = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters"))
+            {
+                wk.SetValue("RequireSecuritySignature", 0, RegistryValueKind.DWord);
+                wk.SetValue("EnableSecuritySignature", 1, RegistryValueKind.DWord);
+            }
+            using (RegistryKey sk = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters"))
+            {
+                sk.SetValue("RequireSecuritySignature", 0, RegistryValueKind.DWord);
+                sk.SetValue("EnableSecuritySignature", 1, RegistryValueKind.DWord);
+            }
+            CommandRunner.EmitTerminalLine("✔ Registry: SMB Signing (Win11 24H2 fix) روی LanmanWorkstation و LanmanServer تنظیم شد.");
+            message = "تنظیمات SMB Signing برای سازگاری ویندوز 11 24H2 با ویندوز 7 و 10 با موفقیت اعمال شد.";
             return true;
         }
 
@@ -717,6 +810,86 @@ namespace Net32.Services
             bool ok = SystemInfoService.CheckInternetAccess();
             item.Status = ok ? CheckStatus.Ok : CheckStatus.Error;
             item.StatusDetail = ok ? "اتصال به اینترنت برقرار است." : "دسترسی به اینترنت برقرار نیست (پینگ 8.8.8.8 ناموفق).";
+            return item;
+        }
+
+        private static CheckItem CheckIpModeMatch(IpModePreference ipMode, string preferredPrefix)
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "ip_mode_check";
+            item.Category = "آی‌پی و رنج شبکه";
+            item.CanAutoFix = false;
+
+            string ip = SystemInfoService.GetPrimaryLocalIp();
+            if (ipMode == IpModePreference.AutoDhcp)
+            {
+                item.Title = "تطابق آی‌پی خودکار (حالت اتوماتیک / DHCP)";
+                item.Description = "شما حالت آی‌پی خودکار روی شبکه و Workgroup را انتخاب کرده‌اید.";
+                item.HelpTip = "اگر آی‌پی با 169.254 شروع شود، مودم یا سرور آی‌پی نداده است و باید DHCP یا کابل/وایرلس را چک کنید.";
+
+                if (ip.StartsWith("169.254.") || ip == "127.0.0.1")
+                {
+                    item.Status = CheckStatus.Error;
+                    item.StatusDetail = "آی‌پی معتبر از مودم دریافت نشده است (" + ip + ").";
+                }
+                else
+                {
+                    item.Status = CheckStatus.Ok;
+                    item.StatusDetail = "آی‌پی فعلی روی شبکه: " + ip + " (سالم)";
+                }
+            }
+            else
+            {
+                string prefix = string.IsNullOrEmpty(preferredPrefix) ? "192.168.137" : preferredPrefix.TrimEnd('.');
+                item.Title = "تطابق رنج آی‌پی ثابت (" + prefix + ".x)";
+                item.Description = "شما حالت شبکه با رنج آی‌پی ثابت دستی را انتخاب کرده‌اید.";
+                item.HelpTip = "از تب «آی‌پی، وایرلس و ICS» می‌توانید با یک کلیک پریست آی‌پی ثابت را اعمال کنید.";
+
+                if (ip.StartsWith(prefix + "."))
+                {
+                    item.Status = CheckStatus.Ok;
+                    item.StatusDetail = "آی‌پی فعلی در رنج انتخابی شما است: " + ip;
+                }
+                else
+                {
+                    item.Status = CheckStatus.Warning;
+                    item.StatusDetail = string.Format("آی‌پی فعلی ({0}) با رنج انتخابی ({1}.x) متفاوت است.", ip, prefix);
+                }
+            }
+            return item;
+        }
+
+        private static CheckItem CheckWirelessServiceAndTopology(ConnectionTopology topology)
+        {
+            CheckItem item = new CheckItem();
+            item.Id = "wlan_service";
+            item.Category = topology == ConnectionTopology.WifiToWifi ? "ترکیب وایرلس + وایرلس" : "ترکیب لن + وایرلس";
+            item.Title = "وضعیت سرویس وایرلس (WLAN) و نکته AP Isolation";
+            item.Description = "بررسی فعال بودن سرویس وایرلس ویندوز برای ارتباط پایدار در ترکیب‌های لن/وایرلس و وایرلس/وایرلس.";
+            item.HelpTip = "در مودم‌های وایرلس اگر گزینه AP Isolation یا Client Isolation روشن باشد، دو سیستم روی وای‌فای (یا لن و وای‌فای) همدیگر را پینگ نمی‌کنند! حتماً آن را در تنظیمات مودم خاموش کنید.";
+
+            try
+            {
+                using (ServiceController sc = new ServiceController("WlanSvc"))
+                {
+                    if (sc.Status == ServiceControllerStatus.Running)
+                    {
+                        item.Status = CheckStatus.Ok;
+                        item.StatusDetail = "سرویس WLAN فعال است. (نکته: AP Isolation مودم را خاموش نگه دارید)";
+                    }
+                    else
+                    {
+                        item.Status = CheckStatus.Warning;
+                        item.StatusDetail = "سرویس وایرلس (WlanSvc) متوقف است.";
+                    }
+                }
+            }
+            catch
+            {
+                item.Status = CheckStatus.Ok;
+                item.StatusDetail = "این سیستم فقط کارت لن دارد (برای ترکیب لن+وایرلس روی سیستم مقابل وایرلس را بررسی کنید).";
+                item.CanAutoFix = false;
+            }
             return item;
         }
     }

@@ -45,11 +45,16 @@ namespace Net32
             // Show Scenario Selection Wizard on first launch
             if (!config.FirstRunCompleted || config.Scenario == ScenarioType.None)
             {
-                using (ScenarioWizardForm wizard = new ScenarioWizardForm(config.Scenario))
+                using (ScenarioWizardForm wizard = new ScenarioWizardForm(config))
                 {
                     if (wizard.ShowDialog() == DialogResult.OK)
                     {
                         config.Scenario = wizard.SelectedScenario;
+                        config.Topology = wizard.SelectedTopology;
+                        config.IpMode = wizard.SelectedIpMode;
+                        config.PreferredIpPrefix = wizard.PreferredIpPrefix;
+                        config.PreferredWorkgroup = wizard.PreferredWorkgroup;
+                        config.PreferPrivateProfile = wizard.PreferPrivateProfile;
                         config.FirstRunCompleted = true;
                         config.Save();
 
@@ -58,6 +63,18 @@ namespace Net32
                             string dummy;
                             DiagnosticsService.FixFirewallNet32Ports(out dummy);
                             DiagnosticsService.FixCheckItem("fw_ping", config.PreferredWorkgroup, out dummy);
+                            DiagnosticsService.FixCheckItem("fw_smb", config.PreferredWorkgroup, out dummy);
+                            DiagnosticsService.FixCheckItem("core_services", config.PreferredWorkgroup, out dummy);
+                            DiagnosticsService.FixCheckItem("smb2", config.PreferredWorkgroup, out dummy);
+                            if (!SystemInfoService.IsWindows7())
+                            {
+                                DiagnosticsService.FixCheckItem("guest_auth", config.PreferredWorkgroup, out dummy);
+                                DiagnosticsService.FixCheckItem("smb_signing", config.PreferredWorkgroup, out dummy);
+                            }
+                            if (config.PreferPrivateProfile)
+                            {
+                                DiagnosticsService.FixCheckItem("net_profile", config.PreferredWorkgroup, out dummy);
+                            }
                         }
                     }
                     else

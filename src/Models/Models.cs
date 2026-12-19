@@ -15,6 +15,19 @@ namespace Net32.Models
         DiagnosticsOnly = 5
     }
 
+    public enum ConnectionTopology
+    {
+        LanToLan = 0,
+        LanAndWifi = 1,
+        WifiToWifi = 2
+    }
+
+    public enum IpModePreference
+    {
+        AutoDhcp = 0,
+        StaticRange = 1
+    }
+
     public enum CheckStatus
     {
         Unknown = 0,
@@ -26,6 +39,11 @@ namespace Net32.Models
     public class AppConfig
     {
         public ScenarioType Scenario { get; set; }
+        public ConnectionTopology Topology { get; set; }
+        public IpModePreference IpMode { get; set; }
+        public string PreferredIpPrefix { get; set; }
+        public bool PreferPrivateProfile { get; set; }
+        public bool SimpleMode { get; set; }
         public string LastPeerIp { get; set; }
         public string PreferredWorkgroup { get; set; }
         public bool AutoCheckUpdates { get; set; }
@@ -35,6 +53,11 @@ namespace Net32.Models
         public AppConfig()
         {
             Scenario = ScenarioType.None;
+            Topology = ConnectionTopology.LanAndWifi;
+            IpMode = IpModePreference.AutoDhcp;
+            PreferredIpPrefix = "192.168.137";
+            PreferPrivateProfile = true;
+            SimpleMode = true;
             LastPeerIp = "";
             PreferredWorkgroup = "WORKGROUP";
             AutoCheckUpdates = true;
@@ -57,6 +80,8 @@ namespace Net32.Models
                     {
                         if (string.IsNullOrEmpty(cfg.PreferredWorkgroup))
                             cfg.PreferredWorkgroup = "WORKGROUP";
+                        if (string.IsNullOrEmpty(cfg.PreferredIpPrefix))
+                            cfg.PreferredIpPrefix = "192.168.137";
                         if (string.IsNullOrEmpty(cfg.DefaultDownloadFolder))
                             cfg.DefaultDownloadFolder = Path.Combine(
                                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
@@ -67,7 +92,6 @@ namespace Net32.Models
             }
             catch
             {
-                // Fall back to defaults
             }
             return new AppConfig();
         }
@@ -82,7 +106,6 @@ namespace Net32.Models
             }
             catch
             {
-                // Ignore save errors
             }
         }
 
@@ -103,6 +126,28 @@ namespace Net32.Models
                 default:
                     return "انتخاب نشده";
             }
+        }
+
+        public static string GetTopologyTitle(ConnectionTopology topology)
+        {
+            switch (topology)
+            {
+                case ConnectionTopology.LanToLan:
+                    return "کابل لن به لن (LAN + LAN)";
+                case ConnectionTopology.LanAndWifi:
+                    return "ترکیب لن و وایرلس (LAN + Wi-Fi)";
+                case ConnectionTopology.WifiToWifi:
+                    return "ترکیب وایرلس و وایرلس (Wi-Fi + Wi-Fi)";
+                default:
+                    return "ترکیب لن و وایرلس";
+            }
+        }
+
+        public static string GetIpModeTitle(IpModePreference mode, string prefix)
+        {
+            if (mode == IpModePreference.StaticRange)
+                return "آی‌پی ثابت دستی (رنج " + (string.IsNullOrEmpty(prefix) ? "192.168.137" : prefix) + ".x)";
+            return "آی‌پی خودکار (DHCP / اتوماتیک روی شبکه و Workgroup)";
         }
     }
 
@@ -140,6 +185,7 @@ namespace Net32.Models
         public bool DhcpEnabled { get; set; }
         public long SpeedMbps { get; set; }
         public string AdapterType { get; set; }
+        public bool IsWireless { get; set; }
     }
 
     public class ShareInfo

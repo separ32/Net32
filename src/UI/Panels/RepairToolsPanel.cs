@@ -83,15 +83,16 @@ namespace Net32.UI.Panels
             topCard.Controls.Add(topFlow);
 
             // Quick Repair Buttons Card
-            Panel toolsCard = Theme.CreateCard(14);
+            Panel toolsCard = Theme.CreateAccentCard(14, Theme.Warning);
             toolsCard.Dock = DockStyle.Top;
-            toolsCard.Height = 148;
+            toolsCard.Height = 190;
 
             Label lblTools = new Label
             {
-                Text = "ابزارهای سریع تعمیر ویندوز 7 تا 11",
+                Text = "مجموعه کامل دستورات ipconfig / netsh / nbtstat و ریست شبکه",
                 Font = Theme.FontSubtitle,
                 ForeColor = Theme.AccentHover,
+                BackColor = Color.Transparent,
                 Dock = DockStyle.Top,
                 Height = 26,
                 TextAlign = ContentAlignment.MiddleRight
@@ -101,16 +102,21 @@ namespace Net32.UI.Panels
             {
                 Dock = DockStyle.Fill,
                 FlowDirection = FlowDirection.RightToLeft,
+                BackColor = Color.Transparent,
                 WrapContents = true,
                 Padding = new Padding(0, 6, 0, 0)
             };
 
-            toolsFlow.Controls.Add(MakeRepairBtn("پاک‌سازی کش DNS", "flushdns", Theme.Accent));
-            toolsFlow.Controls.Add(MakeRepairBtn("تجدید آی‌پی (Renew IP)", "renewip", Theme.Accent));
+            toolsFlow.Controls.Add(MakeRepairBtn("⚡ ریست کامل و جامع شبکه", "fullreset", Theme.Purple));
+            toolsFlow.Controls.Add(MakeRepairBtn("نمایش کامل (ipconfig /all)", "ipconfigall", Theme.Accent));
+            toolsFlow.Controls.Add(MakeRepairBtn("پاک‌سازی کش DNS (flushdns)", "flushdns", Theme.Accent));
+            toolsFlow.Controls.Add(MakeRepairBtn("ثبت مجدد DNS (registerdns)", "registerdns", Theme.Accent));
+            toolsFlow.Controls.Add(MakeRepairBtn("تجدید آی‌پی (release/renew)", "renewip", Theme.Accent));
+            toolsFlow.Controls.Add(MakeRepairBtn("ریست کش NetBIOS (nbtstat)", "nbtstat", Theme.Indigo));
             toolsFlow.Controls.Add(MakeRepairBtn("پاک‌سازی جدول ARP", "cleararp", Theme.Accent));
-            toolsFlow.Controls.Add(MakeRepairBtn("ریستارت سرویس‌های شبکه", "restartservices", Theme.Success));
-            toolsFlow.Controls.Add(MakeRepairBtn("ریست Winsock (نیاز به ریستارت)", "winsock", Theme.Warning));
-            toolsFlow.Controls.Add(MakeRepairBtn("ریست TCP/IP (نیاز به ریستارت)", "tcpip", Theme.Danger));
+            toolsFlow.Controls.Add(MakeRepairBtn("ریستارت همه سرویس‌های شبکه", "restartservices", Theme.Success));
+            toolsFlow.Controls.Add(MakeRepairBtn("ریست Winsock", "winsock", Theme.Warning));
+            toolsFlow.Controls.Add(MakeRepairBtn("ریست کامل TCP/IP (v4/v6)", "tcpip", Theme.Danger));
 
             Button btnNcpa = Theme.CreateButton("باز کردن Network Connections", Color.FromArgb(71, 85, 105), 195, 36);
             btnNcpa.Margin = new Padding(4);
