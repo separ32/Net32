@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using Net32.Models;
@@ -14,6 +15,15 @@ namespace Net32.UI
 {
     public class MainForm : Form
     {
+        [DllImport("user32.dll")]
+        private static extern bool ReleaseCapture();
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
+
+        private const int WM_NCLBUTTONDOWN = 0xA1;
+        private const int HT_CAPTION = 0x2;
+        private const int WM_NCHITTEST = 0x84;
+
         private readonly AppConfig _config;
         private readonly PeerNetworkService _peerService;
 
@@ -21,6 +31,7 @@ namespace Net32.UI
         private Panel _sidebar;
         private Label _lblStatusBar;
         private Label _lblHeaderRole;
+        private Button _btnWinMax;
 
         private readonly Dictionary<string, Control> _panels = new Dictionary<string, Control>();
         private readonly Dictionary<string, NavPillButton> _navButtons = new Dictionary<string, NavPillButton>();
@@ -49,16 +60,19 @@ namespace Net32.UI
             _peerService = new PeerNetworkService(_config);
 
             this.Text = AppInfo.DisplayName + " v" + AppInfo.Version;
+            this.FormBorderStyle = FormBorderStyle.None;
+            this.Padding = new Padding(1); // Subtle crisp 1px border frame
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
             int targetW = Math.Min(Math.Max(1280, (int)(wa.Width * 0.80)), Math.Min(1440, wa.Width - 40));
             int targetH = Math.Min(Math.Max(800, (int)(wa.Height * 0.84)), Math.Min(900, wa.Height - 40));
             this.Size = new Size(targetW, targetH);
             this.MinimumSize = new Size(Math.Min(1100, wa.Width - 40), Math.Min(680, wa.Height - 40));
             this.StartPosition = FormStartPosition.CenterScreen;
-            this.BackColor = Theme.BgMain;
+            this.BackColor = Theme.Border;
             this.ForeColor = Theme.TextPrimary;
             this.Font = Theme.FontBody;
             this.Icon = IconGenerator.CreateAppIcon();
+            this.MaximizedBounds = wa;
 
             BuildLayout();
             InitializePanels();
@@ -144,16 +158,16 @@ namespace Net32.UI
             _sidebar.Controls.Add(brandBox);
             _sidebar.Controls.Add(btnWizard);
 
-            // Top Gradient Header
+            // Integrated Frameless Modern Titlebar (Draggable + Min / Max / Close!)
             DoubleBufferedPanel topBar = new DoubleBufferedPanel();
             topBar.Dock = DockStyle.Top;
-            topBar.Height = 44;
-            topBar.Padding = new Padding(14, 0, 14, 0);
+            topBar.Height = 46;
+            topBar.Padding = new Padding(4, 0, 14, 0);
             topBar.Paint += delegate(object s, PaintEventArgs e)
             {
                 using (LinearGradientBrush grad = new LinearGradientBrush(
                     topBar.ClientRectangle,
-                    Color.FromArgb(15, 23, 42),
+                    Color.FromArgb(14, 21, 38),
                     Color.FromArgb(24, 38, 70),
                     0f))
                 {
@@ -165,6 +179,47 @@ namespace Net32.UI
                 }
             };
 
+            MouseEventHandler dragWindow = delegate(object s, MouseEventArgs e)
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    if (e.Clicks == 2)
+                    {
+                        ToggleMaximize();
+                    }
+                    else
+                    {
+                        ReleaseCapture();
+                        SendMessage(this.Handle, WM_NCLBUTTONDOWN, HT_CAPTION, 0);
+                    }
+                }
+            };
+            topBar.MouseDown += dragWindow;
+
+            // Window control buttons (Close, Maximize/Restore, Minimize) integrated cleanly on the left!
+            Panel winCtrlPanel = new Panel
+            {
+                Dock = DockStyle.Left,
+                Width = 132,
+                BackColor = Color.Transparent
+            };
+
+            Button btnWinClose = CreateTitlebarButton("✕", true);
+            btnWinClose.Dock = DockStyle.Left;
+            btnWinClose.Click += delegate { this.Close(); };
+
+            _btnWinMax = CreateTitlebarButton("□", false);
+            _btnWinMax.Dock = DockStyle.Left;
+            _btnWinMax.Click += delegate { ToggleMaximize(); };
+
+            Button btnWinMin = CreateTitlebarButton("─", false);
+            btnWinMin.Dock = DockStyle.Left;
+            btnWinMin.Click += delegate { this.WindowState = FormWindowState.Minimized; };
+
+            winCtrlPanel.Controls.Add(btnWinMin);
+            winCtrlPanel.Controls.Add(_btnWinMax);
+            winCtrlPanel.Controls.Add(btnWinClose);
+
             _lblHeaderRole = new Label
             {
                 Text = FormatHeaderRole(),
@@ -173,10 +228,11 @@ namespace Net32.UI
                 BackColor = Color.Transparent,
                 Dock = DockStyle.Right,
                 AutoSize = false,
-                Width = 580,
+                Width = 560,
                 TextAlign = ContentAlignment.MiddleRight,
                 RightToLeft = RightToLeft.Yes
             };
+            _lblHeaderRole.MouseDown += dragWindow;
 
             Label lblAdminBadge = new Label
             {
@@ -185,12 +241,14 @@ namespace Net32.UI
                 ForeColor = Theme.Success,
                 BackColor = Color.Transparent,
                 Dock = DockStyle.Left,
-                Width = 180,
+                Width = 160,
                 TextAlign = ContentAlignment.MiddleLeft
             };
+            lblAdminBadge.MouseDown += dragWindow;
 
             topBar.Controls.Add(_lblHeaderRole);
             topBar.Controls.Add(lblAdminBadge);
+            topBar.Controls.Add(winCtrlPanel);
 
             // Bottom Status Bar
             Panel statusBar = new Panel();
@@ -219,6 +277,62 @@ namespace Net32.UI
             this.Controls.Add(topBar);
             this.Controls.Add(statusBar);
             this.Controls.Add(_sidebar);
+        }
+
+        private Button CreateTitlebarButton(string symbol, bool isClose)
+        {
+            Button b = new Button
+            {
+                Text = symbol,
+                Width = 44,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.Transparent,
+                ForeColor = Theme.TextSecondary,
+                Font = new Font("Segoe UI", 10F, FontStyle.Regular),
+                Cursor = Cursors.Hand,
+                TabStop = false
+            };
+            b.FlatAppearance.BorderSize = 0;
+            b.FlatAppearance.MouseOverBackColor = isClose ? Theme.Danger : Color.FromArgb(35, 52, 86);
+            b.FlatAppearance.MouseDownBackColor = isClose ? Theme.Darken(Theme.Danger, 20) : Color.FromArgb(48, 68, 110);
+            b.MouseEnter += delegate { b.ForeColor = Color.White; };
+            b.MouseLeave += delegate { b.ForeColor = Theme.TextSecondary; };
+            return b;
+        }
+
+        private void ToggleMaximize()
+        {
+            if (this.WindowState == FormWindowState.Maximized)
+            {
+                this.WindowState = FormWindowState.Normal;
+                if (_btnWinMax != null) _btnWinMax.Text = "□";
+            }
+            else
+            {
+                this.MaximizedBounds = Screen.FromHandle(this.Handle).WorkingArea;
+                this.WindowState = FormWindowState.Maximized;
+                if (_btnWinMax != null) _btnWinMax.Text = "❐";
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_NCHITTEST && this.WindowState == FormWindowState.Normal)
+            {
+                base.WndProc(ref m);
+                Point pt = this.PointToClient(new Point(m.LParam.ToInt32()));
+                const int grip = 6;
+                if (pt.X <= grip && pt.Y <= grip) { m.Result = (IntPtr)13; return; } // HTTOPLEFT
+                if (pt.X >= this.ClientSize.Width - grip && pt.Y <= grip) { m.Result = (IntPtr)14; return; } // HTTOPRIGHT
+                if (pt.X <= grip && pt.Y >= this.ClientSize.Height - grip) { m.Result = (IntPtr)16; return; } // HTBOTTOMLEFT
+                if (pt.X >= this.ClientSize.Width - grip && pt.Y >= this.ClientSize.Height - grip) { m.Result = (IntPtr)17; return; } // HTBOTTOMRIGHT
+                if (pt.X <= grip) { m.Result = (IntPtr)10; return; } // HTLEFT
+                if (pt.X >= this.ClientSize.Width - grip) { m.Result = (IntPtr)11; return; } // HTRIGHT
+                if (pt.Y <= grip) { m.Result = (IntPtr)12; return; } // HTTOP
+                if (pt.Y >= this.ClientSize.Height - grip) { m.Result = (IntPtr)15; return; } // HTBOTTOM
+                return;
+            }
+            base.WndProc(ref m);
         }
 
         private string FormatHeaderRole()

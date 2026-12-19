@@ -378,6 +378,7 @@ namespace Net32.Services
                     cp.CompilerOptions = "/target:winexe /platform:anycpu /optimize+";
                     cp.ReferencedAssemblies.Add("System.dll");
                     cp.ReferencedAssemblies.Add("System.Core.dll");
+                    cp.ReferencedAssemblies.Add("System.Drawing.dll");
                     cp.ReferencedAssemblies.Add("System.Windows.Forms.dll");
 
                     CompilerResults cr = provider.CompileAssemblyFromSource(cp, code);
@@ -405,7 +406,9 @@ namespace Net32.Services
         {
             StringBuilder cs = new StringBuilder();
             cs.AppendLine("using System;");
+            cs.AppendLine("using System.Collections.Generic;");
             cs.AppendLine("using System.Diagnostics;");
+            cs.AppendLine("using System.Drawing;");
             cs.AppendLine("using System.Net.NetworkInformation;");
             cs.AppendLine("using System.Security.Principal;");
             cs.AppendLine("using System.Text;");
@@ -428,9 +431,9 @@ namespace Net32.Services
             cs.AppendLine("      string srvIp = \"" + Esc(node.ServerIp) + "\";");
             cs.AppendLine("      bool isStatic = " + (node.IpMode == IpModePreference.StaticRange ? "true" : "false") + ";");
             cs.AppendLine("      bool preferWifi = " + (node.UseWireless ? "true" : "false") + ";");
-            cs.AppendLine("      if (MessageBox.Show(\"تنظیم خودکار سیستم \" + label + \"\\n• نوع اتصال: \" + (preferWifi ? \"Wi-Fi\" : \"LAN\") + \"\\n• آی‌پی: \" + assignedIp + \"\\n• Gateway: \" + gw + \"\\n• Workgroup: \" + wg + \"\\n• فایروال، SMB ویندوز ۷ تا ۱۱ و سرویس‌های شبکه\\n\\nآیا عملیات شروع شود؟\", \"Net32 Auto Setup - \" + label, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;");
+            cs.AppendLine("      string adapter = ChooseAdapterDialog(label, preferWifi, assignedIp, gw, wg);");
+            cs.AppendLine("      if (adapter == null) return;");
             cs.AppendLine("      StringBuilder log = new StringBuilder();");
-            cs.AppendLine("      string adapter = FindAdapter(preferWifi);");
             cs.AppendLine("      if (!string.IsNullOrEmpty(adapter)) {");
             cs.AppendLine("        if (isStatic && assignedIp != \"DHCP\") {");
             cs.AppendLine("          string a = string.IsNullOrEmpty(gw) ? (\"interface ip set address name=\\\"\" + adapter + \"\\\" static \" + assignedIp + \" \" + mask) : (\"interface ip set address name=\\\"\" + adapter + \"\\\" static \" + assignedIp + \" \" + mask + \" \" + gw);");
@@ -464,17 +467,32 @@ namespace Net32.Services
             cs.AppendLine("      log.AppendLine(\"\\n🎉 تنظیمات با موفقیت انجام شد! در صورت تغییر Workgroup سیستم را ریستارت کنید.\");");
             cs.AppendLine("      MessageBox.Show(log.ToString(), \"Net32 - پایان تنظیمات \" + label, MessageBoxButtons.OK, MessageBoxIcon.Information);");
             cs.AppendLine("    }");
-            cs.AppendLine("    static string FindAdapter(bool preferWifi) {");
-            cs.AppendLine("      string fallback = \"\";");
+            cs.AppendLine("    static string ChooseAdapterDialog(string label, bool preferWifi, string ip, string gw, string wg) {");
+            cs.AppendLine("      List<string> names = new List<string>(); List<string> labels = new List<string>(); int bestIdx = 0; bool foundBest = false;");
             cs.AppendLine("      foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces()) {");
-            cs.AppendLine("        if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback || ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;");
+            cs.AppendLine("        if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback || ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;");
             cs.AppendLine("        string d = (ni.Description ?? \"\").ToLowerInvariant();");
             cs.AppendLine("        if (d.Contains(\"virtual\") || d.Contains(\"vmware\") || d.Contains(\"hyper-v\") || d.Contains(\"vpn\")) continue;");
             cs.AppendLine("        bool isWifi = ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 || d.Contains(\"wireless\") || ni.Name.ToLowerInvariant().Contains(\"wi-fi\");");
-            cs.AppendLine("        if (isWifi == preferWifi) return ni.Name;");
-            cs.AppendLine("        if (string.IsNullOrEmpty(fallback)) fallback = ni.Name;");
+            cs.AppendLine("        names.Add(ni.Name); labels.Add((isWifi ? \"[Wi-Fi] \" : \"[LAN] \") + ni.Name + \" (\" + (ni.OperationalStatus == OperationalStatus.Up ? \"متصل\" : \"قطع\") + \")\");");
+            cs.AppendLine("        if (!foundBest && isWifi == preferWifi && ni.OperationalStatus == OperationalStatus.Up) { bestIdx = names.Count - 1; foundBest = true; }");
             cs.AppendLine("      }");
-            cs.AppendLine("      return fallback;");
+            cs.AppendLine("      using (Form f = new Form()) {");
+            cs.AppendLine("        f.Text = \"Net32 Auto Setup - \" + label; f.Size = new Size(480, 260); f.StartPosition = FormStartPosition.CenterScreen;");
+            cs.AppendLine("        f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = false; f.MinimizeBox = false; f.BackColor = Color.FromArgb(15, 23, 42); f.ForeColor = Color.White; f.RightToLeft = RightToLeft.Yes; f.Padding = new Padding(16);");
+            cs.AppendLine("        Label info = new Label { Dock = DockStyle.Top, Height = 85, Font = new Font(\"Tahoma\", 9F), TextAlign = ContentAlignment.TopRight, Text = \"تنظیم خودکار سیستم: \" + label + \"\\n• آی‌پی: \" + ip + \"   |   Gateway: \" + (string.IsNullOrEmpty(gw) ? \"-\" : gw) + \"\\n• Workgroup: \" + wg + \"   |   پیشنهاد توپولوژی: \" + (preferWifi ? \"وایرلس (Wi-Fi)\" : \"کابل لن (LAN)\") + \"\\nکارت شبکه مقصد را تایید یا تغییر دهید:\" };");
+            cs.AppendLine("        ComboBox cb = new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.FromArgb(30, 41, 59), ForeColor = Color.White, Font = new Font(\"Tahoma\", 9.5F) };");
+            cs.AppendLine("        foreach (string s in labels) cb.Items.Add(s); if (cb.Items.Count > 0) cb.SelectedIndex = bestIdx;");
+            cs.AppendLine("        Panel row = new Panel { Dock = DockStyle.Bottom, Height = 44 };");
+            cs.AppendLine("        Button ok = new Button { Text = \"⚡ شروع تنظیم خودکار\", Dock = DockStyle.Left, Width = 175, Height = 36, BackColor = Color.FromArgb(16, 185, 129), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font(\"Tahoma\", 9F, FontStyle.Bold) };");
+            cs.AppendLine("        ok.Click += delegate { f.DialogResult = DialogResult.OK; f.Close(); };");
+            cs.AppendLine("        Button cancel = new Button { Text = \"انصراف\", Dock = DockStyle.Right, Width = 95, Height = 36, BackColor = Color.FromArgb(71, 85, 105), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };");
+            cs.AppendLine("        cancel.Click += delegate { f.DialogResult = DialogResult.Cancel; f.Close(); };");
+            cs.AppendLine("        row.Controls.Add(ok); row.Controls.Add(cancel); f.AcceptButton = ok; f.CancelButton = cancel;");
+            cs.AppendLine("        f.Controls.Add(row); f.Controls.Add(cb); f.Controls.Add(info);");
+            cs.AppendLine("        if (f.ShowDialog() != DialogResult.OK) return null;");
+            cs.AppendLine("        return (cb.SelectedIndex >= 0 && cb.SelectedIndex < names.Count) ? names[cb.SelectedIndex] : \"\";");
+            cs.AppendLine("      }");
             cs.AppendLine("    }");
             cs.AppendLine("    static void SetDword(string path, string name, int val) { try { using (RegistryKey k = Registry.LocalMachine.CreateSubKey(path)) if (k != null) k.SetValue(name, val, RegistryValueKind.DWord); } catch {} }");
             cs.AppendLine("    static void Run(string f, string a) { try { using (Process p = Process.Start(new ProcessStartInfo { FileName = f, Arguments = a, UseShellExecute = false, CreateNoWindow = true })) if (p != null) p.WaitForExit(12000); } catch {} }");
