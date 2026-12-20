@@ -74,13 +74,14 @@ namespace Net32.UI
             _peerService = new PeerNetworkService(_config);
 
             this.Text = AppInfo.DisplayName + " v" + AppInfo.Version;
+            this.AutoScaleMode = AutoScaleMode.None;
             this.FormBorderStyle = FormBorderStyle.None;
             this.Padding = new Padding(1); // Subtle crisp 1px border frame
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-            int targetW = Math.Min(Math.Max(1280, (int)(wa.Width * 0.80)), Math.Min(1440, wa.Width - 40));
-            int targetH = Math.Min(Math.Max(800, (int)(wa.Height * 0.84)), Math.Min(900, wa.Height - 40));
+            int targetW = Math.Min(Math.Max(1200, (int)(wa.Width * 0.84)), Math.Min(1440, wa.Width - 24));
+            int targetH = Math.Min(Math.Max(740, (int)(wa.Height * 0.88)), Math.Min(900, wa.Height - 24));
             this.Size = new Size(targetW, targetH);
-            this.MinimumSize = new Size(Math.Min(1100, wa.Width - 40), Math.Min(680, wa.Height - 40));
+            this.MinimumSize = new Size(Math.Min(980, wa.Width - 24), Math.Min(600, wa.Height - 24));
             this.StartPosition = FormStartPosition.CenterScreen;
             this.BackColor = Theme.Border;
             this.ForeColor = Theme.TextPrimary;
@@ -250,18 +251,25 @@ namespace Net32.UI
             };
             _lblHeaderRole.MouseDown += dragWindow;
 
-            // Sleek Rounded Quick Search Box in Header
+            // Sleek Rounded Quick Search Box in Header (docked cleanly so it never overlaps on any resolution!)
+            Panel searchWrap = new Panel
+            {
+                Dock = DockStyle.Left,
+                Width = 250,
+                Padding = new Padding(6, 7, 6, 7),
+                BackColor = Color.Transparent
+            };
             RoundedCard searchBox = new RoundedCard
             {
+                Dock = DockStyle.Fill,
                 BackColor = Color.FromArgb(19, 30, 54),
                 CardColor = Theme.BgInput,
                 BorderColor = Theme.Border,
                 CornerRadius = 9,
-                Size = new Size(260, 32),
-                Location = new Point(296, 7),
-                Padding = new Padding(8, 5, 8, 5),
+                Padding = new Padding(8, 4, 8, 4),
                 RightToLeft = RightToLeft.Yes
             };
+            searchWrap.Controls.Add(searchBox);
 
             _txtQuickSearch = new TextBox
             {
@@ -341,8 +349,8 @@ namespace Net32.UI
             };
             lblAdminBadge.MouseDown += dragWindow;
 
-            topBar.Controls.Add(searchBox);
             topBar.Controls.Add(_lblHeaderRole);
+            topBar.Controls.Add(searchWrap);
             topBar.Controls.Add(lblAdminBadge);
             topBar.Controls.Add(winCtrlPanel);
 
