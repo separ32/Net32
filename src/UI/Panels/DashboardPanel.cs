@@ -80,12 +80,12 @@ namespace Net32.UI.Panels
 
             Label lblQTitle = new Label
             {
-                Text = "🧠 مشاور هوشمند بر اساس سخت‌افزار شما (انتخاب کنید تا فقط ابزارها و پیشنهادهای مرتبط نشان داده شوند)",
+                Text = "پیکربندی بر اساس سخت‌افزار فعلی",
                 Font = Theme.FontBodyBold,
-                ForeColor = Theme.AccentHover,
+                ForeColor = Theme.TextPrimary,
                 BackColor = Color.Transparent,
                 Dock = DockStyle.Top,
-                Height = 24,
+                Height = 22,
                 TextAlign = ContentAlignment.MiddleRight
             };
 
@@ -98,15 +98,15 @@ namespace Net32.UI.Panels
                 Padding = new Padding(0, 8, 0, 0)
             };
 
-            _cbHardware = Theme.CreateCombo(220);
-            _cbHardware.Items.Add("📡 یک مودم خانگی / وای‌فای (تک SSID)");
-            _cbHardware.Items.Add("🔀 سوئیچ شبکه (Switch / Hub)");
-            _cbHardware.Items.Add("🧭 روتر میکروتیک (MikroTik)");
-            _cbHardware.Items.Add("🔌 فقط کابل مستقیم (بدون مودم)");
+            _cbHardware = Theme.CreateCombo(215);
+            _cbHardware.Items.Add("مودم خانگی / وای‌فای (تک SSID)");
+            _cbHardware.Items.Add("سوئیچ شبکه (Switch / Hub)");
+            _cbHardware.Items.Add("روتر میکروتیک (MikroTik)");
+            _cbHardware.Items.Add("اتصال مستقیم با کابل لن");
             _cbHardware.SelectedIndex = (_config.Scenario == ScenarioType.DirectCable) ? 3 : 0;
             _cbHardware.SelectedIndexChanged += delegate { OnAdvisorInputsChanged(true); };
 
-            _cbPcCount = Theme.CreateCombo(135);
+            _cbPcCount = Theme.CreateCombo(130);
             _cbPcCount.Items.Add("۲ سیستم");
             _cbPcCount.Items.Add("۳ تا ۵ سیستم");
             _cbPcCount.Items.Add("۶ تا ۱۵ سیستم");
@@ -114,11 +114,11 @@ namespace Net32.UI.Panels
             _cbPcCount.SelectedIndex = 0;
             _cbPcCount.SelectedIndexChanged += delegate { OnAdvisorInputsChanged(true); };
 
-            _cbGoal = Theme.CreateCombo(225);
-            _cbGoal.Items.Add("⚡ بهینه‌ساز و تعمیر خودکار (پیش‌فرض)");
-            _cbGoal.Items.Add("📶 هم اینترنت و هم اشتراک فایل");
-            _cbGoal.Items.Add("📁 فقط اشتراک‌گذاری فایل");
-            _cbGoal.Items.Add("🌐 فقط اشتراک‌گذاری اینترنت");
+            _cbGoal = Theme.CreateCombo(215);
+            _cbGoal.Items.Add("بهینه‌ساز و تعمیر خودکار");
+            _cbGoal.Items.Add("اینترنت و اشتراک فایل همزمان");
+            _cbGoal.Items.Add("فقط اشتراک‌گذاری فایل");
+            _cbGoal.Items.Add("فقط اشتراک‌گذاری اینترنت");
             if (_config.Scenario == ScenarioType.SameWifiRouter) _cbGoal.SelectedIndex = 1;
             else if (_config.Scenario == ScenarioType.FileSharingOnly) _cbGoal.SelectedIndex = 2;
             else if (_config.Scenario == ScenarioType.Server) _cbGoal.SelectedIndex = 3;
@@ -286,12 +286,12 @@ namespace Net32.UI.Panels
             // Build Smart Hardware-Aware Advice & Adaptive Toolbar (hide everything irrelevant!)
             _dynamicToolbar.Controls.Clear();
 
-            string primaryText = "🚀 اجرای بهینه‌ساز و رفع خودکار پیش‌فرض";
-            if (_hardware == "modem" && _goal == "net_and_file") primaryText = "⚡ آماده‌سازی خودکار روی همین مودم / SSID";
-            else if (_goal == "file_only") primaryText = "⚡ رفع خودکار مشکلات اشتراک فایل";
-            else if (_goal == "net_only") primaryText = "⚡ آماده‌سازی خودکار ICS و بهینه‌سازی";
+            string primaryText = "اجرای بهینه‌ساز و رفع خودکار";
+            if (_hardware == "modem" && _goal == "net_and_file") primaryText = "آماده‌سازی شبکه روی همین مودم";
+            else if (_goal == "file_only") primaryText = "رفع خودکار مشکلات اشتراک فایل";
+            else if (_goal == "net_only") primaryText = "آماده‌سازی ICS و بهینه‌سازی";
 
-            _btnPrimaryOptimize = Theme.CreateButton(primaryText, Theme.Success, 265, 38);
+            _btnPrimaryOptimize = Theme.CreateButton(primaryText, Theme.Accent, 235, 36);
             _btnPrimaryOptimize.Margin = new Padding(4, 2, 0, 2);
             _btnPrimaryOptimize.Click += delegate { RunSimpleAutoFixAndOptimizeAsync(); };
             _dynamicToolbar.Controls.Add(_btnPrimaryOptimize);
@@ -301,86 +301,87 @@ namespace Net32.UI.Panels
 
             if (_hardware == "modem")
             {
-                _lblAdvisorTitle.Text = "📡 برنامه پیشنهادی برای مودم خانگی / وای‌فای مشترک (تک SSID)";
-                _lblAdvisorTitle.ForeColor = Theme.Teal;
+                _lblAdvisorTitle.Text = "برنامه پیشنهادی — مودم خانگی / وای‌فای مشترک (تک SSID)";
+                _lblAdvisorTitle.ForeColor = Theme.TextPrimary;
 
                 if (pc >= 2)
                 {
-                    tip = "💡 توصیه سرعت: برای ۶ سیستم یا بیشتر روی یک مودم خانگی، اضافه کردن یک سوئیچ گیگابیت سرعت انتقال فایل را چندین برابر می‌کند — ولی اگر ندارید، همین الان با همین مودم هم می‌توانید ادامه دهید.";
+                    tip = "توصیه سرعت: برای ۶ سیستم یا بیشتر روی یک مودم خانگی، اضافه کردن یک سوئیچ گیگابیت سرعت انتقال فایل را چندین برابر می‌کند — ولی بدون آن هم می‌توانید ادامه دهید.";
                 }
                 else
                 {
-                    tip = "✔ سخت‌افزار شما برای این تعداد سیستم کاملاً مناسب است؛ تنظیمات اضافی سوئیچ و میکروتیک برای سادگی مخفی شدند.";
+                    tip = "سخت‌افزار شما برای این تعداد سیستم مناسب است؛ تنظیمات اضافی سوئیچ و میکروتیک برای سادگی مخفی شدند.";
                 }
 
-                guide.AppendLine("📋 نقشه کار پیشنهادی برای مودم وای‌فای / خانگی شما:");
+                guide.AppendLine("مراحل پیشنهادی برای مودم وای‌فای / خانگی:");
                 guide.AppendLine("  1. آی‌پی روی حالت خودکار (DHCP مودم) باقی می‌ماند تا اینترنت هیچ سیستمی قطع نشود.");
-                guide.AppendLine("  2. روی دکمه سبز بزنید تا پروفایل وای‌فای به Private، فایروال، SMB و بهینه‌ساز سرعت خودکار تنظیم شوند.");
+                guide.AppendLine("  2. دکمه اصلی بالا را بزنید تا پروفایل وای‌فای به Private، فایروال، SMB و بهینه‌ساز سرعت خودکار تنظیم شوند.");
                 guide.AppendLine("  3. اگر سیستم‌ها روی وای‌فای همدیگر را ندیدند، گزینه AP Isolation / Client Isolation را در پنل مودم خاموش کنید.");
 
                 if (_goal == "file_only" || _goal == "net_and_file" || _goal == "default")
-                    AddToolbarLink("📁 اشتراک پوشه و درایو شبکه", Theme.Accent, "share");
+                    AddToolbarLink("اشتراک پوشه و درایو شبکه", Theme.BgCardHover, "share");
                 if (_goal == "net_only")
-                    AddToolbarLink("🌐 تنظیمات وایرلس و هات‌اسپات", Theme.Purple, "ipics");
+                    AddToolbarLink("تنظیمات وایرلس و هات‌اسپات", Theme.BgCardHover, "ipics");
                 if (pc >= 1)
-                    AddToolbarLink("🗺 تنظیم هماهنگ چند سیستم", Theme.Indigo, "topology");
+                    AddToolbarLink("توپولوژی چندسیستمی", Theme.BgCardHover, "topology");
             }
             else if (_hardware == "switch")
             {
-                _lblAdvisorTitle.Text = "🔀 برنامه پیشنهادی برای شبکه با سوئیچ (LAN پرسرعت)";
-                _lblAdvisorTitle.ForeColor = Theme.AccentHover;
+                _lblAdvisorTitle.Text = "برنامه پیشنهادی — شبکه با سوئیچ (LAN)";
+                _lblAdvisorTitle.ForeColor = Theme.TextPrimary;
 
                 if (pc >= 3)
-                    tip = "💡 توصیه زیرساخت: برای بیش از ۱۵ سیستم روی سوئیچ، استفاده از کابل Cat6 و سوئیچ گیگابیت (1000Mbps) به همراه رنج آی‌پی ثابت توصیه می‌شود.";
+                    tip = "توصیه زیرساخت: برای بیش از ۱۵ سیستم روی سوئیچ، کابل Cat6 و سوئیچ گیگابیت (1000Mbps) به همراه رنج آی‌پی ثابت توصیه می‌شود.";
                 else
-                    tip = "✔ عالی! با سوئیچ می‌توانید انتقال فایل پایدار و پرسرعت بدون افت وای‌فای داشته باشید.";
+                    tip = "با سوئیچ می‌توانید انتقال فایل پایدار و پرسرعت بدون افت وای‌فای داشته باشید.";
 
-                guide.AppendLine("📋 نقشه کار پیشنهادی برای شبکه با سوئیچ شما:");
-                guide.AppendLine("  1. روی دکمه سبز بزنید تا بهینه‌ساز سرعت (TCP/RSS/Nagle)، فایروال و سرویس‌های SMB روی این سیستم فعال شوند.");
+                guide.AppendLine("مراحل پیشنهادی برای شبکه با سوئیچ:");
+                guide.AppendLine("  1. دکمه اصلی بالا را بزنید تا بهینه‌ساز سرعت (TCP/RSS/Nagle)، فایروال و سرویس‌های SMB فعال شوند.");
                 guide.AppendLine("  2. برای هماهنگی سریع همه سیستم‌ها، از بخش «توپولوژی چندسیستمی» فایل اجرایی (.exe) هر کامپیوتر را بسازید.");
-                guide.AppendLine("  3. اگر افت سرعت داشتید، در بخش توپولوژی وضعیت سرعت لینک (100Mbps در برابر 1Gbps) و استاندارد کابل Cat5e/Cat6 بررسی می‌شود.");
+                guide.AppendLine("  3. در صورت افت سرعت، در بخش توپولوژی سرعت لینک (100Mbps در برابر 1Gbps) و کابل Cat5e/Cat6 بررسی می‌شود.");
 
-                AddToolbarLink("🗺 طراح توپولوژی و ساخت EXE کلاینت", Theme.Indigo, "topology");
-                if (_goal != "net_only") AddToolbarLink("📁 اشتراک پوشه و درایو", Theme.Accent, "share");
-                if (_goal == "net_only" || _goal == "net_and_file") AddToolbarLink("🌐 تنظیم آی‌پی و ICS", Theme.Purple, "ipics");
+                AddToolbarLink("توپولوژی و ساخت EXE کلاینت", Theme.BgCardHover, "topology");
+                if (_goal != "net_only") AddToolbarLink("اشتراک پوشه و درایو", Theme.BgCardHover, "share");
+                if (_goal == "net_only" || _goal == "net_and_file") AddToolbarLink("تنظیم آی‌پی و ICS", Theme.BgCardHover, "ipics");
             }
             else if (_hardware == "mikrotik")
             {
-                _lblAdvisorTitle.Text = "🧭 برنامه پیشنهادی برای شبکه حرفه‌ای با روتر میکروتیک";
-                _lblAdvisorTitle.ForeColor = Theme.Purple;
-                tip = "✔ ابزار مدیریت مستقیم MikroTik API (پورت 8728) به همراه بررسی DHCP Leases و فایروال برای شما آماده است.";
+                _lblAdvisorTitle.Text = "برنامه پیشنهادی — شبکه با روتر میکروتیک";
+                _lblAdvisorTitle.ForeColor = Theme.TextPrimary;
+                tip = "مدیریت مستقیم MikroTik API (پورت 8728) به همراه بررسی DHCP Leases و فایروال آماده است.";
 
-                guide.AppendLine("📋 نقشه کار پیشنهادی برای شبکه میکروتیک شما:");
-                guide.AppendLine("  1. ابتدا با دکمه سبز این سیستم ویندوزی را برای شبکه و سرعت بهینه کنید.");
-                guide.AppendLine("  2. از دکمه میکروتیک مستقیم به روتر وصل شوید تا اینترفیس‌ها، آی‌پی‌ها، DHCP Leases و قوانین فایروال را چک کنید.");
-                guide.AppendLine("  3. در صورت نیاز به اعمال آی‌پی ثابت و Workgroup روی سیستم‌های کلاینت، از طراح توپولوژی استفاده کنید.");
+                guide.AppendLine("مراحل پیشنهادی برای شبکه میکروتیک:");
+                guide.AppendLine("  1. ابتدا با دکمه اصلی بالا، این سیستم ویندوزی را برای شبکه و سرعت بهینه کنید.");
+                guide.AppendLine("  2. از بخش میکروتیک مستقیم به روتر وصل شوید تا اینترفیس‌ها، آی‌پی‌ها، DHCP Leases و فایروال را چک کنید.");
+                guide.AppendLine("  3. برای اعمال آی‌پی ثابت و Workgroup روی سیستم‌های کلاینت، از طراح توپولوژی استفاده کنید.");
 
-                AddToolbarLink("📡 اتصال به روتر میکروتیک", Theme.Purple, "mikrotik");
-                if (pc >= 1) AddToolbarLink("🗺 توپولوژی چندسیستمی", Theme.Indigo, "topology");
-                if (_goal != "net_only") AddToolbarLink("📁 اشتراک پوشه", Theme.Accent, "share");
+                AddToolbarLink("اتصال به روتر میکروتیک", Theme.BgCardHover, "mikrotik");
+                if (pc >= 1) AddToolbarLink("توپولوژی چندسیستمی", Theme.BgCardHover, "topology");
+                if (_goal != "net_only") AddToolbarLink("اشتراک پوشه", Theme.BgCardHover, "share");
             }
             else // direct cable
             {
-                _lblAdvisorTitle.Text = "🔌 برنامه پیشنهادی برای اتصال مستقیم با کابل لن (بدون مودم)";
-                _lblAdvisorTitle.ForeColor = Theme.Warning;
+                _lblAdvisorTitle.Text = "برنامه پیشنهادی — اتصال مستقیم با کابل لن";
+                _lblAdvisorTitle.ForeColor = Theme.TextPrimary;
 
                 if (pc >= 1)
-                    tip = "⚠ نکته: با کابل مستقیم فقط ۲ سیستم به هم وصل می‌شوند. برای ۳ سیستم یا بیشتر نیاز به یک سوئیچ یا مودم دارید (فعلاً می‌توانید بین دو سیستم اصلی ارتباط بگیرید).";
+                    tip = "نکته: با کابل مستقیم فقط ۲ سیستم به هم وصل می‌شوند. برای ۳ سیستم یا بیشتر نیاز به سوئیچ یا مودم دارید.";
                 else
-                    tip = "✔ برای اتصال مستقیم دو کامپیوتر، سیستم اول آی‌پی 192.168.137.1 و سیستم دوم 192.168.137.2 می‌گیرد.";
+                    tip = "برای اتصال مستقیم دو کامپیوتر، سیستم اول آی‌پی 192.168.137.1 و سیستم دوم 192.168.137.2 می‌گیرد.";
 
-                guide.AppendLine("📋 نقشه کار پیشنهادی برای اتصال مستقیم دو سیستم با کابل لن:");
-                guide.AppendLine("  1. کابل لن را مستقیم بین دو کامپیوتر وصل کنید (کارت‌های شبکه جدید نیاز به کابل کراس ندارند).");
-                guide.AppendLine("  2. از بخش «آی‌پی و ICS» روی سیستم اول نقش سرور (.1) و روی سیستم دوم نقش کلاینت (.2) را ست کنید.");
-                guide.AppendLine("  3. سپس دکمه سبز را روی هر دو سیستم بزنید تا فایروال، پینگ و اشتراک فایل فوری باز شوند.");
+                guide.AppendLine("مراحل پیشنهادی برای اتصال مستقیم دو سیستم با کابل لن:");
+                guide.AppendLine("  1. کابل لن را مستقیم بین دو کامپیوتر وصل کنید.");
+                guide.AppendLine("  2. از بخش «آی‌پی و اینترنت» روی سیستم اول نقش سرور (.1) و روی سیستم دوم نقش کلاینت (.2) را ست کنید.");
+                guide.AppendLine("  3. دکمه اصلی بالا را روی هر دو سیستم بزنید تا فایروال، پینگ و اشتراک فایل باز شوند.");
 
-                AddToolbarLink("🌐 تنظیم آی‌پی مستقیم (.1 / .2)", Theme.Warning, "ipics");
-                if (_goal != "net_only") AddToolbarLink("📁 اشتراک پوشه و درایو", Theme.Accent, "share");
+                AddToolbarLink("تنظیم آی‌پی مستقیم (.1 / .2)", Theme.BgCardHover, "ipics");
+                if (_goal != "net_only") AddToolbarLink("اشتراک پوشه و درایو", Theme.BgCardHover, "share");
             }
 
             guide.AppendLine();
-            guide.AppendLine("🔎 نکته کاربران حرفه‌ای: همه تب‌های تخصصی در منوی کناری و کادر جستجوی بالای برنامه همیشه مستقیماً در دسترس هستند.");
+            guide.AppendLine("نکته: تمام بخش‌های تخصصی در منوی کناری و کادر جستجوی بالای پنجره مستقیماً در دسترس هستند.");
 
+            _lblAdvisorTip.ForeColor = Theme.TextSecondary;
             _lblAdvisorTip.Text = tip;
             _txtSimpleReport.Text = guide.ToString();
         }

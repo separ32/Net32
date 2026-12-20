@@ -34,30 +34,36 @@ namespace Net32.UI.Panels
             protected override void OnPaint(PaintEventArgs pevent)
             {
                 pevent.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using (SolidBrush bg = new SolidBrush(Color.FromArgb(15, 22, 41)))
+                using (SolidBrush bg = new SolidBrush(Theme.BgSidebar))
                 {
                     pevent.Graphics.FillRectangle(bg, this.ClientRectangle);
                 }
 
-                Rectangle r = new Rectangle(1, 2, this.Width - 3, this.Height - 5);
-                using (GraphicsPath p = IconGenerator.RoundedRect(r, 9))
+                Rectangle r = new Rectangle(1, 3, this.Width - 3, this.Height - 7);
+                if (IsActive)
                 {
-                    if (IsActive)
+                    using (GraphicsPath p = IconGenerator.RoundedRect(r, 6))
+                    using (SolidBrush b = new SolidBrush(Theme.BgCardHover))
                     {
-                        using (LinearGradientBrush g = new LinearGradientBrush(r, Theme.Accent, Theme.Indigo, 0f))
-                            pevent.Graphics.FillPath(g, p);
+                        pevent.Graphics.FillPath(b, p);
                     }
-                    else
+                    // Subtle clean bottom indicator line
+                    using (SolidBrush line = new SolidBrush(Theme.TextPrimary))
                     {
-                        using (SolidBrush b = new SolidBrush(_hover ? Theme.BgCardHover : Theme.BgCard))
-                            pevent.Graphics.FillPath(b, p);
-                        using (Pen border = new Pen(Theme.Border, 1))
-                            pevent.Graphics.DrawPath(border, p);
+                        pevent.Graphics.FillRectangle(line, r.X + 12, this.Height - 2, r.Width - 24, 2);
+                    }
+                }
+                else if (_hover)
+                {
+                    using (GraphicsPath p = IconGenerator.RoundedRect(r, 6))
+                    using (SolidBrush b = new SolidBrush(Color.FromArgb(24, 24, 28)))
+                    {
+                        pevent.Graphics.FillPath(b, p);
                     }
                 }
 
                 TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.RightToLeft | TextFormatFlags.EndEllipsis;
-                Color col = IsActive ? Color.White : (_hover ? Theme.TextPrimary : Theme.TextSecondary);
+                Color col = IsActive ? Theme.TextPrimary : (_hover ? Theme.TextPrimary : Theme.TextSecondary);
                 TextRenderer.DrawText(pevent.Graphics, this.Text, IsActive ? Theme.FontBodyBold : Theme.FontSmall, r, col, flags);
             }
         }
@@ -71,9 +77,14 @@ namespace Net32.UI.Panels
             _tabBar = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 46,
-                BackColor = Color.FromArgb(15, 22, 41),
-                Padding = new Padding(14, 6, 14, 6)
+                Height = 42,
+                BackColor = Theme.BgSidebar,
+                Padding = new Padding(14, 4, 14, 4)
+            };
+            _tabBar.Paint += delegate(object s, PaintEventArgs e)
+            {
+                using (Pen border = new Pen(Theme.Border, 1))
+                    e.Graphics.DrawLine(border, 0, _tabBar.Height - 1, _tabBar.Width, _tabBar.Height - 1);
             };
 
             _bodyHost = new DoubleBufferedPanel
@@ -92,7 +103,7 @@ namespace Net32.UI.Panels
             {
                 Text = title,
                 Dock = DockStyle.Right,
-                Width = 178
+                Width = 148
             };
             btn.Click += delegate(object s, EventArgs e) { SelectSubTab(key); };
 

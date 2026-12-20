@@ -51,28 +51,29 @@ namespace Net32.UI
                 ApplyDarkThemeRecursive(child);
             }
         }
-        // Material Design 3 Dark Slate Surface Elevation Hierarchy
-        public static readonly Color BgMain = Color.FromArgb(11, 16, 32);         // Surface 0 (#0B1020)
-        public static readonly Color BgSidebar = Color.FromArgb(15, 22, 41);      // Surface 1 (#0F1629)
-        public static readonly Color BgCard = Color.FromArgb(22, 32, 56);         // Surface 2 (#162038)
-        public static readonly Color BgCardHover = Color.FromArgb(30, 44, 74);    // Surface 3
-        public static readonly Color BgInput = Color.FromArgb(12, 18, 34);
-        public static readonly Color Border = Color.FromArgb(44, 60, 94);
-        public static readonly Color HighlightEdge = Color.FromArgb(28, 255, 255, 255);
+        // Minimalist Neutral Zinc/Graphite Dark Palette (inspired by Linear / Raycast / Apple Pro Dark)
+        public static readonly Color BgMain = Color.FromArgb(13, 13, 15);         // #0D0D0F
+        public static readonly Color BgSidebar = Color.FromArgb(18, 18, 21);      // #121215
+        public static readonly Color BgCard = Color.FromArgb(24, 24, 27);         // #18181B (Zinc 900)
+        public static readonly Color BgCardHover = Color.FromArgb(34, 34, 38);    // #222226
+        public static readonly Color BgInput = Color.FromArgb(17, 17, 19);        // #111113
+        public static readonly Color Border = Color.FromArgb(39, 39, 42);         // #27272A (1px hairline)
+        public static readonly Color HighlightEdge = Color.FromArgb(14, 255, 255, 255);
 
-        public static readonly Color Accent = Color.FromArgb(14, 165, 233);       // Sky 500
-        public static readonly Color AccentHover = Color.FromArgb(56, 189, 248);  // Sky 400
-        public static readonly Color Indigo = Color.FromArgb(99, 102, 241);       // Indigo 500
-        public static readonly Color Success = Color.FromArgb(16, 185, 129);      // Emerald 500
-        public static readonly Color Warning = Color.FromArgb(245, 158, 11);      // Amber 500
-        public static readonly Color Danger = Color.FromArgb(239, 68, 68);        // Red 500
-        public static readonly Color Purple = Color.FromArgb(139, 92, 246);       // Violet 500
-        public static readonly Color Teal = Color.FromArgb(20, 184, 166);         // Teal 500
+        // Restrained, Non-AI Neutral & Muted Semantic Accents
+        public static readonly Color Accent = Color.FromArgb(59, 130, 246);       // Understated Cobalt Blue
+        public static readonly Color AccentHover = Color.FromArgb(147, 197, 253); // Soft Slate Blue
+        public static readonly Color Indigo = Color.FromArgb(63, 63, 70);         // Neutral Zinc 700
+        public static readonly Color Success = Color.FromArgb(22, 163, 74);       // Muted Forest Green
+        public static readonly Color Warning = Color.FromArgb(202, 138, 4);       // Muted Warm Amber
+        public static readonly Color Danger = Color.FromArgb(220, 38, 38);        // Restrained Crimson
+        public static readonly Color Purple = Color.FromArgb(56, 56, 62);         // Neutral Elevated Surface
+        public static readonly Color Teal = Color.FromArgb(63, 63, 70);           // Neutral Zinc 700
 
-        public static readonly Color TextPrimary = Color.FromArgb(248, 250, 252);
-        public static readonly Color TextSecondary = Color.FromArgb(148, 163, 184);
-        public static readonly Color HelpBg = Color.FromArgb(18, 33, 66);
-        public static readonly Color HelpBorder = Color.FromArgb(37, 99, 235);
+        public static readonly Color TextPrimary = Color.FromArgb(244, 244, 245); // #F4F4F5
+        public static readonly Color TextSecondary = Color.FromArgb(161, 161, 170); // #A1A1AA
+        public static readonly Color HelpBg = Color.FromArgb(21, 21, 24);         // Calm Neutral Banner
+        public static readonly Color HelpBorder = Color.FromArgb(39, 39, 42);
 
         // Embedded Universal Persian Font (Vazirmatn Regular & Bold, zero install required on Win 7-11!)
         public static readonly Font FontTitle;
@@ -112,21 +113,21 @@ namespace Net32.UI
             card.BackColor = BgMain;
             card.CardColor = BgCard;
             card.BorderColor = Border;
-            card.CornerRadius = 13;
-            card.Padding = new Padding(padding, padding, padding, padding + 3);
+            card.CornerRadius = 8;
+            card.Padding = new Padding(padding, padding, padding, padding);
             card.RightToLeft = RightToLeft.Yes;
             return card;
         }
 
         public static Panel CreateAccentCard(int padding, Color accentTop)
         {
+            // Minimalist restraint: no loud rainbow top bars — clean neutral 1px border card
             RoundedCard card = new RoundedCard();
             card.BackColor = BgMain;
             card.CardColor = BgCard;
             card.BorderColor = Border;
-            card.AccentTopColor = accentTop;
-            card.CornerRadius = 13;
-            card.Padding = new Padding(padding, padding + 2, padding, padding + 3);
+            card.CornerRadius = 8;
+            card.Padding = new Padding(padding, padding, padding, padding);
             card.RightToLeft = RightToLeft.Yes;
             return card;
         }
@@ -137,27 +138,26 @@ namespace Net32.UI
             banner.BackColor = BgMain;
             banner.CardColor = HelpBg;
             banner.BorderColor = HelpBorder;
-            banner.AccentRightColor = Accent;
-            banner.CornerRadius = 12;
+            banner.CornerRadius = 8;
             banner.Dock = DockStyle.Top;
-            banner.Height = 68;
-            banner.Padding = new Padding(14, 8, 20, 10);
+            banner.Height = 62;
+            banner.Padding = new Padding(14, 8, 16, 8);
             banner.RightToLeft = RightToLeft.Yes;
 
             Label lblTitle = new Label();
-            lblTitle.Text = "💡 راهنما: " + title;
+            lblTitle.Text = title;
             lblTitle.Font = FontBodyBold;
-            lblTitle.ForeColor = AccentHover;
+            lblTitle.ForeColor = TextPrimary;
             lblTitle.BackColor = Color.Transparent;
             lblTitle.Dock = DockStyle.Top;
-            lblTitle.Height = 22;
+            lblTitle.Height = 20;
             lblTitle.TextAlign = ContentAlignment.MiddleRight;
             lblTitle.RightToLeft = RightToLeft.Yes;
 
             Label lblBody = new Label();
             lblBody.Text = body;
             lblBody.Font = FontSmall;
-            lblBody.ForeColor = TextPrimary;
+            lblBody.ForeColor = TextSecondary;
             lblBody.BackColor = Color.Transparent;
             lblBody.Dock = DockStyle.Fill;
             lblBody.TextAlign = ContentAlignment.TopRight;
@@ -193,7 +193,7 @@ namespace Net32.UI
             grid.BackgroundColor = BgCard;
             grid.BorderStyle = BorderStyle.None;
             grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
-            grid.GridColor = Color.FromArgb(35, 49, 78);
+            grid.GridColor = Color.FromArgb(32, 32, 36);
             grid.EnableHeadersVisualStyles = false;
             grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             grid.MultiSelect = false;
@@ -206,18 +206,18 @@ namespace Net32.UI
             grid.RightToLeft = RightToLeft.Yes;
 
             grid.ColumnHeadersDefaultCellStyle.BackColor = BgSidebar;
-            grid.ColumnHeadersDefaultCellStyle.ForeColor = AccentHover;
-            grid.ColumnHeadersDefaultCellStyle.Font = FontBodyBold;
+            grid.ColumnHeadersDefaultCellStyle.ForeColor = TextSecondary;
+            grid.ColumnHeadersDefaultCellStyle.Font = FontSmall;
             grid.ColumnHeadersDefaultCellStyle.Padding = new Padding(8, 6, 8, 6);
-            grid.ColumnHeadersHeight = 36;
+            grid.ColumnHeadersHeight = 34;
 
             grid.DefaultCellStyle.BackColor = BgCard;
             grid.DefaultCellStyle.ForeColor = TextPrimary;
-            grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(30, 58, 122);
+            grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(39, 39, 46);
             grid.DefaultCellStyle.SelectionForeColor = Color.White;
             grid.DefaultCellStyle.Font = FontBody;
             grid.DefaultCellStyle.Padding = new Padding(4, 2, 4, 2);
-            grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(18, 27, 48);
+            grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(20, 20, 23);
             grid.RowTemplate.Height = 34;
             ApplyDarkScrollbars(grid);
         }
@@ -272,40 +272,14 @@ namespace Net32.UI
             base.OnPaint(e);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
-            if (this.Width <= 8 || this.Height <= 8) return;
+            if (this.Width <= 6 || this.Height <= 6) return;
 
-            // Soft Material 3 drop shadow (2 subtle layers)
-            Rectangle shadow2 = new Rectangle(2, 4, this.Width - 5, this.Height - 5);
-            using (GraphicsPath sp2 = IconGenerator.RoundedRect(shadow2, CornerRadius))
-            using (SolidBrush sb2 = new SolidBrush(Color.FromArgb(32, 0, 0, 0)))
-            {
-                e.Graphics.FillPath(sb2, sp2);
-            }
-
-            Rectangle rect = new Rectangle(1, 1, this.Width - 3, this.Height - 5);
+            Rectangle rect = new Rectangle(0, 0, this.Width - 1, this.Height - 1);
             using (GraphicsPath path = IconGenerator.RoundedRect(rect, CornerRadius))
             {
-                using (LinearGradientBrush fill = new LinearGradientBrush(
-                    rect,
-                    Theme.Lighten(CardColor, 5),
-                    CardColor,
-                    90f))
+                using (SolidBrush fill = new SolidBrush(CardColor))
                 {
                     e.Graphics.FillPath(fill, path);
-                }
-
-                if (AccentTopColor != Color.Empty)
-                {
-                    e.Graphics.SetClip(path);
-                    using (LinearGradientBrush topBrush = new LinearGradientBrush(
-                        new Rectangle(rect.X, rect.Y, rect.Width, 4),
-                        AccentTopColor,
-                        Theme.Lighten(AccentTopColor, 30),
-                        0f))
-                    {
-                        e.Graphics.FillRectangle(topBrush, rect.X, rect.Y, rect.Width, 3);
-                    }
-                    e.Graphics.ResetClip();
                 }
 
                 if (AccentRightColor != Color.Empty)
@@ -313,19 +287,14 @@ namespace Net32.UI
                     e.Graphics.SetClip(path);
                     using (SolidBrush rightBrush = new SolidBrush(AccentRightColor))
                     {
-                        e.Graphics.FillRectangle(rightBrush, rect.Right - 4, rect.Y, 4, rect.Height);
+                        e.Graphics.FillRectangle(rightBrush, rect.Right - 3, rect.Y, 3, rect.Height);
                     }
                     e.Graphics.ResetClip();
                 }
 
-                // Subtle Material outline + top specular highlight
                 using (Pen pen = new Pen(BorderColor, 1))
                 {
                     e.Graphics.DrawPath(pen, path);
-                }
-                using (Pen sheen = new Pen(Theme.HighlightEdge, 1))
-                {
-                    e.Graphics.DrawLine(sheen, rect.X + CornerRadius, rect.Y + 1, rect.Right - CornerRadius, rect.Y + 1);
                 }
             }
         }
@@ -340,8 +309,8 @@ namespace Net32.UI
 
         public RoundedButton()
         {
-            BaseColor = Theme.Accent;
-            CornerRadius = 10;
+            BaseColor = Theme.BgCardHover;
+            CornerRadius = 7;
             this.FlatStyle = FlatStyle.Flat;
             this.FlatAppearance.BorderSize = 0;
             this.DoubleBuffered = true;
@@ -364,39 +333,27 @@ namespace Net32.UI
             }
 
             Color fillCol = BaseColor;
-            if (!this.Enabled) fillCol = Color.FromArgb(51, 65, 85);
-            else if (_pressed) fillCol = Theme.Darken(BaseColor, 20);
-            else if (_hover) fillCol = Theme.Lighten(BaseColor, 18);
+            if (!this.Enabled) fillCol = Color.FromArgb(30, 30, 34);
+            else if (_pressed) fillCol = Theme.Darken(BaseColor, 14);
+            else if (_hover) fillCol = Theme.Lighten(BaseColor, 14);
 
-            // Soft button elevation shadow
-            if (this.Enabled && !_pressed && this.Height > 12)
-            {
-                Rectangle sh = new Rectangle(2, 3, this.Width - 5, this.Height - 4);
-                using (GraphicsPath shp = IconGenerator.RoundedRect(sh, CornerRadius))
-                using (SolidBrush shb = new SolidBrush(Color.FromArgb(42, 0, 0, 0)))
-                {
-                    pevent.Graphics.FillPath(shb, shp);
-                }
-            }
-
-            Rectangle rect = new Rectangle(1, _pressed ? 2 : 1, this.Width - 3, this.Height - 4);
+            Rectangle rect = new Rectangle(1, _pressed ? 2 : 1, this.Width - 3, this.Height - 3);
             using (GraphicsPath path = IconGenerator.RoundedRect(rect, CornerRadius))
-            using (LinearGradientBrush grad = new LinearGradientBrush(
-                rect,
-                Theme.Lighten(fillCol, 14),
-                Theme.Darken(fillCol, 8),
-                90f))
             {
-                pevent.Graphics.FillPath(grad, path);
-                using (Pen glow = new Pen(Color.FromArgb(_hover ? 125 : 42, 255, 255, 255), 1))
+                using (SolidBrush solid = new SolidBrush(fillCol))
                 {
-                    pevent.Graphics.DrawPath(glow, path);
+                    pevent.Graphics.FillPath(solid, path);
+                }
+                Color borderCol = _hover ? Color.FromArgb(80, 255, 255, 255) : Color.FromArgb(26, 255, 255, 255);
+                using (Pen borderPen = new Pen(borderCol, 1))
+                {
+                    pevent.Graphics.DrawPath(borderPen, path);
                 }
             }
 
             TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
             if (this.RightToLeft == RightToLeft.Yes) flags |= TextFormatFlags.RightToLeft;
-            TextRenderer.DrawText(pevent.Graphics, this.Text, this.Font, rect, this.Enabled ? Color.White : Theme.TextSecondary, flags);
+            TextRenderer.DrawText(pevent.Graphics, this.Text, this.Font, rect, this.Enabled ? Theme.TextPrimary : Theme.TextSecondary, flags);
         }
     }
 
@@ -426,31 +383,38 @@ namespace Net32.UI
                 pevent.Graphics.FillRectangle(bg, this.ClientRectangle);
             }
 
-            Rectangle pill = new Rectangle(2, 2, this.Width - 5, this.Height - 5);
+            Rectangle pill = new Rectangle(4, 2, this.Width - 8, this.Height - 5);
             if (IsActive)
             {
-                using (GraphicsPath path = IconGenerator.RoundedRect(pill, 11))
-                using (LinearGradientBrush grad = new LinearGradientBrush(pill, Theme.Accent, Theme.Indigo, 0f))
+                using (GraphicsPath path = IconGenerator.RoundedRect(pill, 7))
                 {
-                    pevent.Graphics.FillPath(grad, path);
-                    using (Pen edge = new Pen(Color.FromArgb(90, 255, 255, 255), 1))
+                    using (SolidBrush activeBg = new SolidBrush(Color.FromArgb(34, 34, 39)))
+                    {
+                        pevent.Graphics.FillPath(activeBg, path);
+                    }
+                    using (Pen edge = new Pen(Color.FromArgb(52, 52, 58), 1))
                     {
                         pevent.Graphics.DrawPath(edge, path);
                     }
                 }
+                // Minimal crisp 2px active indicator on the right edge
+                using (SolidBrush bar = new SolidBrush(Theme.TextPrimary))
+                {
+                    pevent.Graphics.FillRectangle(bar, pill.Right - 3, pill.Y + 8, 2, pill.Height - 16);
+                }
             }
             else if (_hover)
             {
-                using (GraphicsPath path = IconGenerator.RoundedRect(pill, 11))
-                using (SolidBrush hb = new SolidBrush(Color.FromArgb(30, 44, 74)))
+                using (GraphicsPath path = IconGenerator.RoundedRect(pill, 7))
+                using (SolidBrush hb = new SolidBrush(Color.FromArgb(25, 25, 29)))
                 {
                     pevent.Graphics.FillPath(hb, path);
                 }
             }
 
-            Rectangle textRect = new Rectangle(10, 0, this.Width - 22, this.Height);
+            Rectangle textRect = new Rectangle(10, 0, this.Width - 26, this.Height);
             TextFormatFlags flags = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.RightToLeft | TextFormatFlags.EndEllipsis;
-            Color txtColor = IsActive ? Color.White : (_hover ? Theme.TextPrimary : Theme.TextSecondary);
+            Color txtColor = IsActive ? Theme.TextPrimary : (_hover ? Theme.TextPrimary : Theme.TextSecondary);
             Font f = IsActive ? Theme.FontBodyBold : Theme.FontSmall;
             TextRenderer.DrawText(pevent.Graphics, this.Text, f, textRect, txtColor, flags);
         }
@@ -501,8 +465,8 @@ namespace Net32.UI
                     Color parentBg = this.Parent != null ? this.Parent.BackColor : Theme.BgCard;
                     if (parentBg == Color.Transparent) parentBg = Theme.BgCard;
 
-                    Color fill = _dropped ? Color.FromArgb(18, 28, 52) : (_hover ? Color.FromArgb(16, 25, 46) : Theme.BgInput);
-                    Color border = _dropped ? Theme.AccentHover : (_hover ? Theme.Accent : Theme.Border);
+                    Color fill = _dropped ? Color.FromArgb(24, 24, 28) : (_hover ? Color.FromArgb(22, 22, 26) : Theme.BgInput);
+                    Color border = _dropped ? Color.FromArgb(82, 82, 91) : (_hover ? Color.FromArgb(63, 63, 70) : Theme.Border);
 
                     if (this.DropDownStyle == ComboBoxStyle.DropDownList)
                     {
@@ -585,7 +549,7 @@ namespace Net32.UI
         {
             if (e.Index < 0) return;
             bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-            Color bg = selected ? Color.FromArgb(24, 90, 157) : Theme.BgSidebar;
+            Color bg = selected ? Color.FromArgb(39, 39, 44) : Theme.BgSidebar;
             Color fg = selected ? Color.White : Theme.TextPrimary;
 
             using (SolidBrush b = new SolidBrush(Theme.BgSidebar))

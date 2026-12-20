@@ -121,74 +121,76 @@ namespace Net32.UI
 
         private void BuildLayout()
         {
-            // Sleek Right Sidebar (216px for crisp Vazirmatn readability)
+            // Minimalist Right Sidebar (196px with crisp hairline left border)
             _sidebar = new DoubleBufferedPanel();
             _sidebar.Dock = DockStyle.Right;
-            _sidebar.Width = 216;
+            _sidebar.Width = 196;
             _sidebar.BackColor = Theme.BgSidebar;
-            _sidebar.Padding = new Padding(10, 14, 10, 12);
+            _sidebar.Padding = new Padding(10, 12, 10, 12);
+            _sidebar.Paint += delegate(object s, PaintEventArgs e)
+            {
+                using (Pen border = new Pen(Theme.Border, 1))
+                    e.Graphics.DrawLine(border, 0, 0, 0, _sidebar.Height);
+            };
 
-            DoubleBufferedPanel brandBox = new DoubleBufferedPanel { Dock = DockStyle.Top, Height = 72, BackColor = Theme.BgSidebar };
+            DoubleBufferedPanel brandBox = new DoubleBufferedPanel { Dock = DockStyle.Top, Height = 58, BackColor = Theme.BgSidebar };
             brandBox.Paint += delegate(object s, PaintEventArgs e)
             {
-                IconGenerator.DrawBrandLogo(e.Graphics, new Rectangle(brandBox.Width - 46, 12, 40, 40));
+                IconGenerator.DrawBrandLogo(e.Graphics, new Rectangle(brandBox.Width - 38, 10, 32, 32));
             };
 
             Label lblBrand = new Label
             {
                 Text = "Net32",
-                Font = FontLoader.CreateFont(14.5F, FontStyle.Bold),
-                ForeColor = Theme.AccentHover,
+                Font = FontLoader.CreateFont(13F, FontStyle.Bold),
+                ForeColor = Theme.TextPrimary,
                 BackColor = Color.Transparent,
-                Location = new Point(6, 10),
-                Size = new Size(122, 28),
+                Location = new Point(4, 6),
+                Size = new Size(124, 24),
                 TextAlign = ContentAlignment.MiddleRight
             };
             Label lblBrandSub = new Label
             {
-                Text = "دستیار هوشمند شبکه",
+                Text = "مدیریت شبکه محلی",
                 Font = FontLoader.CreateFont(7.8F, FontStyle.Regular),
                 ForeColor = Theme.TextSecondary,
                 BackColor = Color.Transparent,
-                Location = new Point(6, 37),
-                Size = new Size(122, 20),
+                Location = new Point(4, 29),
+                Size = new Size(124, 18),
                 TextAlign = ContentAlignment.MiddleRight
             };
             brandBox.Controls.Add(lblBrand);
             brandBox.Controls.Add(lblBrandSub);
 
-            Panel navStack = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
+            Panel navStack = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0) };
 
-            // Only 5 clean, compact tabs!
-            AddNavButton(navStack, "help", "📘  راهنما و آپدیت");
-            AddNavButton(navStack, "tools", "🛠  ابزارها و ترمینال");
-            AddNavButton(navStack, "checks", "✔  چک‌لیست و سرویس‌ها");
-            AddNavButton(navStack, "connect", "🔗  ارتباط، فایل و نت");
-            AddNavButton(navStack, "dashboard", "🏠  شروع و رفع خودکار");
+            // 5 clean, minimal, emoji-free navigation items
+            AddNavButton(navStack, "help", "راهنما و بروزرسانی");
+            AddNavButton(navStack, "tools", "ابزارها و ترمینال");
+            AddNavButton(navStack, "checks", "بررسی و سرویس‌ها");
+            AddNavButton(navStack, "connect", "ارتباط و اشتراک");
+            AddNavButton(navStack, "dashboard", "شروع و مشاور");
 
-            Button btnWizard = Theme.CreateButton("🧠 دستیار هوشمند شبکه", Theme.Purple, 178, 36);
+            Button btnWizard = Theme.CreateButton("دستیار قدم‌به‌قدم", Theme.BgCardHover, 174, 34);
             btnWizard.Dock = DockStyle.Bottom;
-            btnWizard.Font = Theme.FontBodyBold;
+            btnWizard.Font = Theme.FontSmall;
             btnWizard.Click += delegate(object s, EventArgs e) { OpenNetworkAssistant(); };
 
             _sidebar.Controls.Add(navStack);
             _sidebar.Controls.Add(brandBox);
             _sidebar.Controls.Add(btnWizard);
 
-            // Integrated Frameless Modern Titlebar (Draggable + Min / Max / Close!)
+            // Clean Flat Neutral Frameless Titlebar
             DoubleBufferedPanel topBar = new DoubleBufferedPanel();
             topBar.Dock = DockStyle.Top;
-            topBar.Height = 46;
+            topBar.Height = 44;
             topBar.Padding = new Padding(4, 0, 14, 0);
+            topBar.BackColor = Theme.BgSidebar;
             topBar.Paint += delegate(object s, PaintEventArgs e)
             {
-                using (LinearGradientBrush grad = new LinearGradientBrush(
-                    topBar.ClientRectangle,
-                    Color.FromArgb(14, 21, 38),
-                    Color.FromArgb(24, 38, 70),
-                    0f))
+                using (SolidBrush bg = new SolidBrush(Theme.BgSidebar))
                 {
-                    e.Graphics.FillRectangle(grad, topBar.ClientRectangle);
+                    e.Graphics.FillRectangle(bg, topBar.ClientRectangle);
                 }
                 using (Pen line = new Pen(Theme.Border, 1))
                 {
@@ -241,7 +243,7 @@ namespace Net32.UI
             {
                 Text = FormatHeaderRole(),
                 Font = Theme.FontSmall,
-                ForeColor = Theme.AccentHover,
+                ForeColor = Theme.TextSecondary,
                 BackColor = Color.Transparent,
                 Dock = DockStyle.Right,
                 AutoSize = false,
@@ -251,22 +253,22 @@ namespace Net32.UI
             };
             _lblHeaderRole.MouseDown += dragWindow;
 
-            // Sleek Rounded Quick Search Box in Header (docked cleanly so it never overlaps on any resolution!)
+            // Minimal Rounded Quick Search Box in Header
             Panel searchWrap = new Panel
             {
                 Dock = DockStyle.Left,
-                Width = 250,
+                Width = 240,
                 Padding = new Padding(6, 7, 6, 7),
                 BackColor = Color.Transparent
             };
             RoundedCard searchBox = new RoundedCard
             {
                 Dock = DockStyle.Fill,
-                BackColor = Color.FromArgb(19, 30, 54),
+                BackColor = Theme.BgSidebar,
                 CardColor = Theme.BgInput,
                 BorderColor = Theme.Border,
-                CornerRadius = 9,
-                Padding = new Padding(8, 4, 8, 4),
+                CornerRadius = 6,
+                Padding = new Padding(8, 3, 8, 3),
                 RightToLeft = RightToLeft.Yes
             };
             searchWrap.Controls.Add(searchBox);
@@ -279,7 +281,7 @@ namespace Net32.UI
                 BorderStyle = BorderStyle.None,
                 Font = Theme.FontSmall,
                 RightToLeft = RightToLeft.Yes,
-                Text = "🔍 جستجوی سریع ابزارها..."
+                Text = "جستجو در ابزارها..."
             };
             _txtQuickSearch.GotFocus += delegate
             {
@@ -289,7 +291,7 @@ namespace Net32.UI
                     _txtQuickSearch.Text = "";
                     _txtQuickSearch.ForeColor = Theme.TextPrimary;
                 }
-                searchBox.BorderColor = Theme.Accent;
+                searchBox.BorderColor = Color.FromArgb(82, 82, 91);
                 searchBox.Invalidate();
                 UpdateSearchResults();
             };
@@ -300,7 +302,7 @@ namespace Net32.UI
                 if (string.IsNullOrWhiteSpace(_txtQuickSearch.Text))
                 {
                     _searchPlaceholderActive = true;
-                    _txtQuickSearch.Text = "🔍 جستجوی سریع ابزارها...";
+                    _txtQuickSearch.Text = "جستجو در ابزارها...";
                     _txtQuickSearch.ForeColor = Theme.TextSecondary;
                 }
                 if (_searchPopup != null && !_searchPopup.Focused)
@@ -339,12 +341,12 @@ namespace Net32.UI
 
             Label lblAdminBadge = new Label
             {
-                Text = "🛡 Admin  |  v" + AppInfo.Version,
+                Text = "Admin  •  v" + AppInfo.Version,
                 Font = Theme.FontSmall,
-                ForeColor = Theme.Success,
+                ForeColor = Theme.TextSecondary,
                 BackColor = Color.Transparent,
                 Dock = DockStyle.Left,
-                Width = 152,
+                Width = 132,
                 TextAlign = ContentAlignment.MiddleLeft
             };
             lblAdminBadge.MouseDown += dragWindow;
@@ -372,7 +374,7 @@ namespace Net32.UI
             {
                 if (de.Index < 0) return;
                 bool sel = (de.State & DrawItemState.Selected) == DrawItemState.Selected;
-                using (SolidBrush bg = new SolidBrush(sel ? Theme.Accent : Theme.BgSidebar))
+                using (SolidBrush bg = new SolidBrush(sel ? Theme.BgCardHover : Theme.BgSidebar))
                 {
                     de.Graphics.FillRectangle(bg, de.Bounds);
                 }
@@ -520,21 +522,21 @@ namespace Net32.UI
 
             // Group 1: Connect, Share, Internet & Multi-PC Topology
             _connectGroup = new TabGroupPanel();
-            _connectGroup.AddSubTab("peer", "🔗 ارتباط و فایل", _peerPanel);
-            _connectGroup.AddSubTab("topology", "🗺 توپولوژی چندسیستمی", _topologyPanel);
-            _connectGroup.AddSubTab("share", "📁 اشتراک پوشه", _sharePanel);
-            _connectGroup.AddSubTab("ipics", "🌐 آی‌پی، وایرلس و ICS", _ipPanel);
+            _connectGroup.AddSubTab("peer", "ارتباط و فایل", _peerPanel);
+            _connectGroup.AddSubTab("topology", "توپولوژی چندسیستمی", _topologyPanel);
+            _connectGroup.AddSubTab("share", "اشتراک پوشه", _sharePanel);
+            _connectGroup.AddSubTab("ipics", "آی‌پی و اینترنت", _ipPanel);
 
             // Group 2: Checklist & Windows Services
             _checksGroup = new TabGroupPanel();
-            _checksGroup.AddSubTab("checklist", "✔ چک‌لیست عیب‌یابی", _checklistPanel);
-            _checksGroup.AddSubTab("services", "⚙ 14 سرویس شبکه ویندوز", _servicesPanel);
+            _checksGroup.AddSubTab("checklist", "چک‌لیست شبکه", _checklistPanel);
+            _checksGroup.AddSubTab("services", "سرویس‌های ویندوز", _servicesPanel);
 
             // Group 3: Live Terminal, Network Optimizer/Reset & MikroTik
             _toolsGroup = new TabGroupPanel();
-            _toolsGroup.AddSubTab("terminal", "⌨ ترمینال زنده شبکه", _terminalPanel);
-            _toolsGroup.AddSubTab("repair", "🚀 بهینه‌ساز و ریست", _repairPanel);
-            _toolsGroup.AddSubTab("mikrotik", "📡 میکروتیک (پیشرفته)", _mikroTikPanel);
+            _toolsGroup.AddSubTab("terminal", "ترمینال شبکه", _terminalPanel);
+            _toolsGroup.AddSubTab("repair", "بهینه‌ساز و ریست", _repairPanel);
+            _toolsGroup.AddSubTab("mikrotik", "میکروتیک", _mikroTikPanel);
 
             _panels["dashboard"] = _dashboardPanel;
             _panels["connect"] = _connectGroup;
@@ -598,19 +600,19 @@ namespace Net32.UI
         private void BuildSearchIndex()
         {
             _searchIndex.Clear();
-            AddSearch("🚀 بهینه‌ساز پیش‌فرض و مشاور هوشمند", "بهینه ساز سرعت پینگ optimizer home داشبورد شروع مشاور", "dashboard", "default", false);
-            AddSearch("📶 شبکه روی یک مودم / روتر وای‌فای (تک SSID)", "مودم وای فای ssid wifi router خانگی اینترنت فایل همزمان", "dashboard", "same_wifi", false);
-            AddSearch("🔗 ارتباط، شناسایی خودکار و ارسال فایل", "ارتباط پینگ ارسال فایل peer connect ping", "peer", null, false);
-            AddSearch("🗺 طراحی توپولوژی چندسیستمی و ساخت EXE", "توپولوژی چندسیستمی exe کلاینت سرور سوئیچ کابل rj45 json", "topology", null, false);
-            AddSearch("📁 اشتراک‌گذاری پوشه، رمز اختصاصی و درایو شبکه", "اشتراک پوشه فایل درایو رمز guest net32share smb ntfs", "share", null, false);
-            AddSearch("🌐 تنظیم آی‌پی، وایرلس، هات‌اسپات و ICS", "آی پی ip dhcp استاتیک هات اسپات hotspot وایرلس ics اشتراک اینترنت", "ipics", null, false);
-            AddSearch("✔ چک‌لیست عیب‌یابی خودکار شبکه", "چک لیست عیب یابی فایروال workgroup پروفایل private", "checklist", null, false);
-            AddSearch("⚙ مدیریت ۱۴ سرویس حیاتی شبکه ویندوز", "سرویس ویندوز services lanmanserver fdrespub wlansvc", "services", null, false);
-            AddSearch("⌨ ترمینال زنده شبکه (ping / ipconfig / netsh)", "ترمینال terminal cmd پینگ ipconfig netsh nbtstat", "terminal", null, false);
-            AddSearch("🚀 بهینه‌ساز سرعت، تست DNS، اسکنر و ریست شبکه", "بهینه ساز dns اسکنر پورت ریست بکاپ backup flushdns winsock", "repair", null, false);
-            AddSearch("📡 مدیریت و عیب‌یابی روتر میکروتیک (API)", "میکروتیک mikrotik routeros api dhcp leases 8728", "mikrotik", null, false);
-            AddSearch("📘 راهنما و بروزرسانی خودکار از گیت‌هاب", "راهنما آپدیت بروزرسانی گیت هاب github update help", "help", null, false);
-            AddSearch("🧠 باز کردن دستیار هوشمند قدم‌به‌قدم", "دستیار ویزارد wizard assistant", null, null, true);
+            AddSearch("بهینه‌ساز پیش‌فرض و مشاور هوشمند", "بهینه ساز سرعت پینگ optimizer home داشبورد شروع مشاور", "dashboard", "default", false);
+            AddSearch("شبکه روی یک مودم / روتر وای‌فای (تک SSID)", "مودم وای فای ssid wifi router خانگی اینترنت فایل همزمان", "dashboard", "same_wifi", false);
+            AddSearch("ارتباط، شناسایی خودکار و ارسال فایل", "ارتباط پینگ ارسال فایل peer connect ping", "peer", null, false);
+            AddSearch("طراحی توپولوژی چندسیستمی و ساخت EXE", "توپولوژی چندسیستمی exe کلاینت سرور سوئیچ کابل rj45 json", "topology", null, false);
+            AddSearch("اشتراک‌گذاری پوشه، رمز اختصاصی و درایو شبکه", "اشتراک پوشه فایل درایو رمز guest net32share smb ntfs", "share", null, false);
+            AddSearch("تنظیم آی‌پی، وایرلس، هات‌اسپات و ICS", "آی پی ip dhcp استاتیک هات اسپات hotspot وایرلس ics اشتراک اینترنت", "ipics", null, false);
+            AddSearch("چک‌لیست عیب‌یابی خودکار شبکه", "چک لیست عیب یابی فایروال workgroup پروفایل private", "checklist", null, false);
+            AddSearch("مدیریت ۱۴ سرویس شبکه ویندوز", "سرویس ویندوز services lanmanserver fdrespub wlansvc", "services", null, false);
+            AddSearch("ترمینال شبکه (ping / ipconfig / netsh)", "ترمینال terminal cmd پینگ ipconfig netsh nbtstat", "terminal", null, false);
+            AddSearch("بهینه‌ساز سرعت، تست DNS، اسکنر و ریست", "بهینه ساز dns اسکنر پورت ریست بکاپ backup flushdns winsock", "repair", null, false);
+            AddSearch("مدیریت روتر میکروتیک (API)", "میکروتیک mikrotik routeros api dhcp leases 8728", "mikrotik", null, false);
+            AddSearch("راهنما و بروزرسانی از گیت‌هاب", "راهنما آپدیت بروزرسانی گیت هاب github update help", "help", null, false);
+            AddSearch("دستیار قدم‌به‌قدم شبکه", "دستیار ویزارد wizard assistant", null, null, true);
         }
 
         private void AddSearch(string title, string keywords, string targetKey, string goalKey, bool isAssistant)
@@ -660,7 +662,7 @@ namespace Net32.UI
             if (_txtQuickSearch != null)
             {
                 _searchPlaceholderActive = true;
-                _txtQuickSearch.Text = "🔍 جستجوی سریع ابزارها...";
+                _txtQuickSearch.Text = "جستجو در ابزارها...";
                 _txtQuickSearch.ForeColor = Theme.TextSecondary;
             }
             this.ActiveControl = null;
