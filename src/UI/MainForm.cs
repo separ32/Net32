@@ -62,6 +62,7 @@ namespace Net32.UI
         private TopologyPlannerPanel _topologyPanel;
         private ServicesManagerPanel _servicesPanel;
         private RepairToolsPanel _repairPanel;
+        private InternetOptimizerPanel _internetOptPanel;
         private TerminalPanel _terminalPanel;
         private MikroTikPanel _mikroTikPanel;
         private HelpAndUpdatePanel _helpPanel;
@@ -516,6 +517,7 @@ namespace Net32.UI
             });
             _servicesPanel = new ServicesManagerPanel();
             _repairPanel = new RepairToolsPanel();
+            _internetOptPanel = new InternetOptimizerPanel();
             _terminalPanel = new TerminalPanel();
             _mikroTikPanel = new MikroTikPanel();
             _helpPanel = new HelpAndUpdatePanel();
@@ -532,10 +534,11 @@ namespace Net32.UI
             _checksGroup.AddSubTab("checklist", "چک‌لیست شبکه", _checklistPanel);
             _checksGroup.AddSubTab("services", "سرویس‌های ویندوز", _servicesPanel);
 
-            // Group 3: Live Terminal, Network Optimizer/Reset & MikroTik
+            // Group 3: Live Terminal, Separate Internet Speed Optimizer, Local Network Repair & MikroTik
             _toolsGroup = new TabGroupPanel();
+            _toolsGroup.AddSubTab("internetopt", "سرعت اینترنت", _internetOptPanel);
+            _toolsGroup.AddSubTab("repair", "تعمیر و ریست شبکه", _repairPanel);
             _toolsGroup.AddSubTab("terminal", "ترمینال شبکه", _terminalPanel);
-            _toolsGroup.AddSubTab("repair", "بهینه‌ساز و ریست", _repairPanel);
             _toolsGroup.AddSubTab("mikrotik", "میکروتیک", _mikroTikPanel);
 
             _panels["dashboard"] = _dashboardPanel;
@@ -565,7 +568,7 @@ namespace Net32.UI
                 mainKey = "checks";
                 _checksGroup.SelectSubTab(key);
             }
-            else if (key == "terminal" || key == "repair" || key == "mikrotik")
+            else if (key == "terminal" || key == "repair" || key == "mikrotik" || key == "internetopt")
             {
                 mainKey = "tools";
                 _toolsGroup.SelectSubTab(key);
@@ -609,7 +612,8 @@ namespace Net32.UI
             AddSearch("چک‌لیست عیب‌یابی خودکار شبکه", "چک لیست عیب یابی فایروال workgroup پروفایل private", "checklist", null, false);
             AddSearch("مدیریت ۱۴ سرویس شبکه ویندوز", "سرویس ویندوز services lanmanserver fdrespub wlansvc", "services", null, false);
             AddSearch("ترمینال شبکه (ping / ipconfig / netsh)", "ترمینال terminal cmd پینگ ipconfig netsh nbtstat", "terminal", null, false);
-            AddSearch("بهینه‌ساز سرعت، تست DNS، اسکنر و ریست", "بهینه ساز dns اسکنر پورت ریست بکاپ backup flushdns winsock", "repair", null, false);
+            AddSearch("بهینه‌ساز اختصاصی سرعت اینترنت (دانلود و آپلود)", "سرعت اینترنت دانلود آپلود download upload internet boost qos cubic", "internetopt", null, false);
+            AddSearch("تعمیر، اسکنر و ریست شبکه محلی", "تعمیر شبکه اسکنر پورت ریست بکاپ backup flushdns winsock", "repair", null, false);
             AddSearch("مدیریت روتر میکروتیک (API)", "میکروتیک mikrotik routeros api dhcp leases 8728", "mikrotik", null, false);
             AddSearch("راهنما و بروزرسانی از گیت‌هاب", "راهنما آپدیت بروزرسانی گیت هاب github update help", "help", null, false);
             AddSearch("دستیار قدم‌به‌قدم شبکه", "دستیار ویزارد wizard assistant", null, null, true);

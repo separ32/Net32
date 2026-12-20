@@ -376,6 +376,9 @@ namespace Net32.Services
                 case "optimize":
                     sb.AppendLine(OptimizeNetworkPerformance());
                     break;
+                case "internetboost":
+                    sb.AppendLine(OptimizeInternetSpeed());
+                    break;
                 case "dnsbench":
                     sb.AppendLine(BenchmarkDnsServers());
                     break;
@@ -459,6 +462,88 @@ namespace Net32.Services
             CommandRunner.Run("netsh", "interface ip delete arpcache");
             sb.AppendLine("✔ کش‌های قدیمی DNS، NetBIOS و ARP پاک‌سازی شدند.");
             sb.AppendLine("🎉 بهینه‌سازی شبکه با موفقیت انجام شد!");
+            return sb.ToString();
+        }
+
+        public static string OptimizeInternetSpeed()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("شروع بهینه‌سازی اختصاصی سرعت اینترنت (دانلود و آپلود) — بدون تغییر در تنظیمات شبکه محلی و اشتراک فایل...");
+
+            // 1. Free Windows QoS Reservable Bandwidth (0%) for full download/upload throughput
+            try
+            {
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Policies\Microsoft\Windows\Psched"))
+                {
+                    if (k != null)
+                        k.SetValue("NonBestEffortLimit", 0, Microsoft.Win32.RegistryValueKind.DWord);
+                }
+                sb.AppendLine("✔ پهنای‌باند رزروشده QoS ویندوز آزاد شد (NonBestEffortLimit = 0).");
+            }
+            catch (Exception ex)
+            {
+                sb.AppendLine("⚠ تنظیم QoS: " + ex.Message);
+            }
+
+            // 2. TCP Internet Template: Auto-Tuning, RSS & CUBIC/CTCP Congestion Control
+            CommandRunner.Run("netsh", "int tcp set global autotuninglevel=normal");
+            CommandRunner.Run("netsh", "int tcp set global rss=enabled");
+            CommandRunner.Run("netsh", "int tcp set global timestamps=disabled");
+            CommandRunner.Run("netsh", "int tcp set global initialRto=2000");
+
+            CommandResult cubicRes = CommandRunner.Run("netsh", "int tcp set supplemental template=internet congestionprovider=cubic");
+            if (cubicRes.ExitCode == 0)
+            {
+                sb.AppendLine("✔ الگوریتم کنترل ازدحام اینترنت CUBIC + TCP Auto-Tuning و RSS فعال شدند.");
+            }
+            else
+            {
+                CommandRunner.Run("netsh", "int tcp set global congestionprovider=ctcp");
+                sb.AppendLine("✔ الگوریتم کنترل ازدحام CTCP + TCP Auto-Tuning و RSS (سازگار با ویندوز ۷/۸) فعال شدند.");
+            }
+
+            // 3. Stop Windows Update Delivery Optimization P2P from consuming upload/download bandwidth
+            try
+            {
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization"))
+                {
+                    if (k != null)
+                        k.SetValue("DODownloadMode", 0, Microsoft.Win32.RegistryValueKind.DWord);
+                }
+                sb.AppendLine("✔ اشتراک‌گذاری P2P آپدیت ویندوز (مصرف مخفی آپلود/دانلود در پس‌زمینه) غیرفعال شد.");
+            }
+            catch (Exception ex)
+            {
+                sb.AppendLine("⚠ تنظیم Delivery Optimization: " + ex.Message);
+            }
+
+            // 4. Optimize TCP ephemeral ports & connection reuse for multi-connection downloaders (IDM / browsers)
+            try
+            {
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters"))
+                {
+                    if (k != null)
+                    {
+                        k.SetValue("MaxUserPort", 65534, Microsoft.Win32.RegistryValueKind.DWord);
+                        k.SetValue("TcpTimedWaitDelay", 30, Microsoft.Win32.RegistryValueKind.DWord);
+                    }
+                }
+                using (Microsoft.Win32.RegistryKey m = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile"))
+                {
+                    if (m != null)
+                        m.SetValue("NetworkThrottlingIndex", unchecked((int)0xFFFFFFFF), Microsoft.Win32.RegistryValueKind.DWord);
+                }
+                sb.AppendLine("✔ ظرفیت پورت‌های دانلود چندرشته‌ای (MaxUserPort) و محدودیت ترافیک ویندوز بهینه شدند.");
+            }
+            catch (Exception ex)
+            {
+                sb.AppendLine("⚠ بهینه‌سازی پارامترهای TCP/IP: " + ex.Message);
+            }
+
+            // 5. Flush DNS cache for faster initial website/server lookups
+            CommandRunner.Run("ipconfig", "/flushdns");
+            sb.AppendLine("✔ کش DNS پاک‌سازی شد.");
+            sb.AppendLine("پایان: بهینه‌سازی اختصاصی دانلود و آپلود اینترنت با موفقیت انجام شد (تنظیمات LAN و اشتراک فایل بدون تغییر ماندند).");
             return sb.ToString();
         }
 

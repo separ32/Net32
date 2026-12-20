@@ -378,6 +378,11 @@ namespace Net32.UI.Panels
                 if (_goal != "net_only") AddToolbarLink("اشتراک پوشه و درایو", Theme.BgCardHover, "share");
             }
 
+            if (_hardware != "direct")
+            {
+                AddToolbarLink("بهینه‌ساز سرعت اینترنت", Theme.BgCardHover, "internetopt");
+            }
+
             guide.AppendLine();
             guide.AppendLine("نکته: تمام بخش‌های تخصصی در منوی کناری و کادر جستجوی بالای پنجره مستقیماً در دسترس هستند.");
 
