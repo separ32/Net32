@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Threading;
@@ -56,7 +56,7 @@ namespace Net32.UI.Panels
                 Width = 220,
                 TextAlign = ContentAlignment.MiddleRight
             };
-            Button btnRefresh = Theme.CreateButton("🔄 بروزرسانی لیست", Color.FromArgb(71, 85, 105), 140, 28);
+            Button btnRefresh = Theme.CreateButton("🔄 بروزرسانی لیست", Theme.BgCardHover, 140, 28);
             btnRefresh.Dock = DockStyle.Left;
             btnRefresh.Click += delegate(object s, EventArgs e) { RefreshAdapters(); };
 
@@ -118,7 +118,7 @@ namespace Net32.UI.Panels
                 _txtDns2.Text = "1.1.1.1";
             };
 
-            Button btnPresetClient = Theme.CreateButton("پریست کلاینت (192.168.137.2)", Theme.Success, 195, 30);
+            Button btnPresetClient = Theme.CreateButton("پریست کلاینت (192.168.137.2)", Theme.Accent, 195, 30);
             btnPresetClient.Click += delegate(object s, EventArgs e)
             {
                 _txtIp.Text = "192.168.137.2";
@@ -128,7 +128,7 @@ namespace Net32.UI.Panels
                 _txtDns2.Text = "1.1.1.1";
             };
 
-            Button btnDhcp = Theme.CreateButton("بازگشت به حالت خودکار (DHCP)", Color.FromArgb(71, 85, 105), 195, 30);
+            Button btnDhcp = Theme.CreateButton("بازگشت به حالت خودکار (DHCP)", Theme.BgCardHover, 195, 30);
             btnDhcp.Click += delegate(object s, EventArgs e) { ApplyDhcp(); };
 
             presetBar.Controls.Add(btnPresetServer);
@@ -188,7 +188,7 @@ namespace Net32.UI.Panels
             {
                 Text = "ویزارد اشتراک‌گذاری اینترنت ویندوز (ICS - ویژه سیستم سرور)",
                 Font = Theme.FontSubtitle,
-                ForeColor = Theme.Purple,
+                ForeColor = Theme.TextPrimary,
                 Dock = DockStyle.Top,
                 Height = 26,
                 TextAlign = ContentAlignment.MiddleRight
@@ -218,7 +218,7 @@ namespace Net32.UI.Panels
                 Padding = new Padding(0, 6, 0, 0)
             };
 
-            Button btnEnableIcs = Theme.CreateButton("🌐 فعال‌سازی اشتراک اینترنت (ICS)", Theme.Purple, 225, 34);
+            Button btnEnableIcs = Theme.CreateButton("🌐 فعال‌سازی اشتراک اینترنت (ICS)", Theme.BgCardHover, 225, 34);
             btnEnableIcs.Click += delegate(object s, EventArgs e) { ApplyIcs(); };
 
             Button btnDisableIcs = Theme.CreateButton("غیرفعال‌سازی ICS", Theme.Danger, 145, 34);
@@ -279,7 +279,7 @@ namespace Net32.UI.Panels
                 Padding = new Padding(0, 6, 0, 0)
             };
 
-            Button btnStartHotspot = Theme.CreateButton("📶 روشن کردن هات‌اسپات (Win 7/8/10)", Theme.Success, 235, 32);
+            Button btnStartHotspot = Theme.CreateButton("📶 روشن کردن هات‌اسپات (Win 7/8/10)", Theme.Accent, 235, 32);
             btnStartHotspot.Click += delegate(object s, EventArgs e)
             {
                 string msg;
@@ -296,7 +296,7 @@ namespace Net32.UI.Panels
                 MessageBox.Show(msg, "هات‌اسپات", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
 
-            Button btnWinHotspot = Theme.CreateButton("⚙ Mobile Hotspot ویندوز 10/11", Theme.Indigo, 200, 32);
+            Button btnWinHotspot = Theme.CreateButton("⚙ Mobile Hotspot ویندوز 10/11", Theme.BgCardHover, 200, 32);
             btnWinHotspot.Click += delegate(object s, EventArgs e) { NetworkConfigService.OpenWindowsHotspotSettings(); };
 
             wifiRow2.Controls.Add(btnStartHotspot);

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -63,7 +63,7 @@ namespace Net32.UI
             {
                 using (LinearGradientBrush grad = new LinearGradientBrush(
                     header.ClientRectangle,
-                    Color.FromArgb(15, 23, 42),
+                    Theme.BgSidebar,
                     Color.FromArgb(24, 38, 72),
                     0f))
                 {
@@ -338,7 +338,7 @@ namespace Net32.UI
                         ScenarioType t = (ScenarioType)info[0];
                         Color badge = (Color)info[1];
                         bool sel = (t == _currentChoice);
-                        rc.CardColor = sel ? Color.FromArgb(26, 46, 82) : Theme.BgCard;
+                        rc.CardColor = sel ? Theme.BgCardHover : Theme.BgCard;
                         rc.BorderColor = sel ? badge : Theme.Border;
                         rc.Invalidate();
                     }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Threading;
@@ -66,11 +66,11 @@ namespace Net32.UI.Panels
             _btnCheckUpdate = Theme.CreateButton("🔄 بررسی بروزرسانی از گیت‌هاب", Theme.Accent, 210, 34);
             _btnCheckUpdate.Click += delegate(object s, EventArgs e) { CheckUpdateAsync(); };
 
-            _btnInstallUpdate = Theme.CreateButton("⬇ دانلود و نصب نسخه جدید", Theme.Success, 195, 34);
+            _btnInstallUpdate = Theme.CreateButton("⬇ دانلود و نصب نسخه جدید", Theme.Accent, 195, 34);
             _btnInstallUpdate.Enabled = false;
             _btnInstallUpdate.Click += delegate(object s, EventArgs e) { InstallUpdateAsync(); };
 
-            Button btnOpenRepo = Theme.CreateButton("🌐 صفحه گیت‌هاب پروژه", Color.FromArgb(71, 85, 105), 165, 34);
+            Button btnOpenRepo = Theme.CreateButton("🌐 صفحه گیت‌هاب پروژه", Theme.BgCardHover, 165, 34);
             btnOpenRepo.Click += delegate(object s, EventArgs e) { Process.Start(AppInfo.GitHubRepoUrl); };
 
             updButtons.Controls.Add(_btnCheckUpdate);
@@ -95,11 +95,11 @@ namespace Net32.UI.Panels
                 FlowDirection = FlowDirection.RightToLeft
             };
 
-            topicBar.Controls.Add(MakeTopicBtn("ویندوز 7 با 10/11 (24H2)", "win7", Theme.Purple));
-            topicBar.Controls.Add(MakeTopicBtn("لن+وایرلس و وایرلس+وایرلس", "wifi", Theme.Indigo));
+            topicBar.Controls.Add(MakeTopicBtn("ویندوز 7 با 10/11 (24H2)", "win7", Theme.BgCardHover));
+            topicBar.Controls.Add(MakeTopicBtn("لن+وایرلس و وایرلس+وایرلس", "wifi", Theme.BgCardHover));
             topicBar.Controls.Add(MakeTopicBtn("اشتراک اینترنت (ICS)", "ics", Theme.Accent));
-            topicBar.Controls.Add(MakeTopicBtn("کابل لن مستقیم", "cable", Theme.Success));
-            topicBar.Controls.Add(MakeTopicBtn("خطاهای رایج شبکه", "errors", Theme.Warning));
+            topicBar.Controls.Add(MakeTopicBtn("کابل لن مستقیم", "cable", Theme.BgCardHover));
+            topicBar.Controls.Add(MakeTopicBtn("خطاهای رایج شبکه", "errors", Theme.BgCardHover));
 
             _txtGuide = new RichTextBox
             {

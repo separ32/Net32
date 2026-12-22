@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -78,7 +78,7 @@ namespace Net32.UI.Panels
             _txtFolder = Theme.CreateInput("", 310);
             _txtFolder.RightToLeft = RightToLeft.No;
 
-            Button btnBrowse = Theme.CreateButton("انتخاب پوشه...", Color.FromArgb(71, 85, 105), 115, 28);
+            Button btnBrowse = Theme.CreateButton("انتخاب پوشه...", Theme.BgCardHover, 115, 28);
             btnBrowse.Click += delegate(object s, EventArgs e)
             {
                 using (FolderBrowserDialog fbd = new FolderBrowserDialog())
@@ -126,7 +126,7 @@ namespace Net32.UI.Panels
                 Padding = new Padding(6, 4, 6, 0)
             };
 
-            Button btnCreateShare = Theme.CreateButton("✔ اشتراک‌گذاری پوشه", Theme.Success, 160, 32);
+            Button btnCreateShare = Theme.CreateButton("✔ اشتراک‌گذاری پوشه", Theme.Accent, 160, 32);
             btnCreateShare.Click += delegate(object s, EventArgs e)
             {
                 string msg;
@@ -140,7 +140,7 @@ namespace Net32.UI.Panels
                 RefreshShares();
             };
 
-            Button btnEnableGuest = Theme.CreateButton("🔓 دسترسی عمومی (Guest)", Theme.Warning, 165, 32);
+            Button btnEnableGuest = Theme.CreateButton("🔓 دسترسی عمومی (Guest)", Theme.BgCardHover, 165, 32);
             btnEnableGuest.Click += delegate
             {
                 if (MessageBox.Show("حالت عمومی (Guest) باعث می‌شود سیستم‌های شبکه محلی بدون نیاز به رمز عبور به پوشه‌های اشتراکی دسترسی داشته باشند.\nآیا فعال شود؟", "حالت عمومی (Guest)", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
@@ -151,7 +151,7 @@ namespace Net32.UI.Panels
                 }
             };
 
-            Button btnDisableGuest = Theme.CreateButton("🔒 حالت امن (بستن Guest)", Theme.Indigo, 165, 32);
+            Button btnDisableGuest = Theme.CreateButton("🔒 حالت امن (بستن Guest)", Theme.BgCardHover, 165, 32);
             btnDisableGuest.Click += delegate
             {
                 string msg;
@@ -215,7 +215,7 @@ namespace Net32.UI.Panels
             };
 
             Panel g0 = new Panel { Dock = DockStyle.Left, Width = 6 };
-            Button btnRefreshPerm = Theme.CreateButton("🔄 همگام‌سازی فایل‌ها (NTFS)", Theme.Success, 185, 28);
+            Button btnRefreshPerm = Theme.CreateButton("🔄 همگام‌سازی فایل‌ها (NTFS)", Theme.Accent, 185, 28);
             btnRefreshPerm.Dock = DockStyle.Left;
             btnRefreshPerm.Click += delegate(object s, EventArgs e)
             {
@@ -284,7 +284,7 @@ namespace Net32.UI.Panels
                 RightToLeft = RightToLeft.No
             };
 
-            Button btnRefreshRemoteShares = Theme.CreateButton("🔄", Color.FromArgb(71, 85, 105), 34, 28);
+            Button btnRefreshRemoteShares = Theme.CreateButton("🔄", Theme.BgCardHover, 34, 28);
             btnRefreshRemoteShares.Click += delegate { RefreshRemoteSharesLiveAsync(); };
 
             _txtMapUser = Theme.CreateInput("", 130); _txtMapUser.RightToLeft = RightToLeft.No;
@@ -331,7 +331,7 @@ namespace Net32.UI.Panels
                 MessageBox.Show(msg, ok ? "موفق" : "خطا", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Error);
             };
 
-            Button btnOpenDirect = Theme.CreateButton("📂 باز کردن مستقیم در Explorer", Theme.Success, 205, 34);
+            Button btnOpenDirect = Theme.CreateButton("📂 باز کردن مستقیم در Explorer", Theme.Accent, 205, 34);
             btnOpenDirect.Click += delegate(object s, EventArgs e)
             {
                 string unc = ShareService.NormalizeUncPath(_cbMapUnc.Text);
@@ -483,11 +483,11 @@ namespace Net32.UI.Panels
                 tbPass.UseSystemPasswordChar = true;
 
                 Panel row = new Panel { Dock = DockStyle.Bottom, Height = 42 };
-                Button btnOk = Theme.CreateButton("اتصال درایو ✔", Theme.Success, 140, 34);
+                Button btnOk = Theme.CreateButton("اتصال درایو ✔", Theme.Accent, 140, 34);
                 btnOk.Dock = DockStyle.Left;
                 btnOk.Click += delegate { dlg.DialogResult = DialogResult.OK; dlg.Close(); };
 
-                Button btnCancel = Theme.CreateButton("بدون رمز (ادامه)", Color.FromArgb(71, 85, 105), 130, 34);
+                Button btnCancel = Theme.CreateButton("بدون رمز (ادامه)", Theme.BgCardHover, 130, 34);
                 btnCancel.Dock = DockStyle.Right;
                 btnCancel.Click += delegate { dlg.DialogResult = DialogResult.Cancel; dlg.Close(); };
 

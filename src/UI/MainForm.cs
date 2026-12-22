@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -442,8 +442,8 @@ namespace Net32.UI
                 TabStop = false
             };
             b.FlatAppearance.BorderSize = 0;
-            b.FlatAppearance.MouseOverBackColor = isClose ? Theme.Danger : Color.FromArgb(35, 52, 86);
-            b.FlatAppearance.MouseDownBackColor = isClose ? Theme.Darken(Theme.Danger, 20) : Color.FromArgb(48, 68, 110);
+            b.FlatAppearance.MouseOverBackColor = isClose ? Theme.Danger : Theme.BgCardHover;
+            b.FlatAppearance.MouseDownBackColor = isClose ? Theme.Darken(Theme.Danger, 20) : Theme.Border;
             b.MouseEnter += delegate { b.ForeColor = Color.White; };
             b.MouseLeave += delegate { b.ForeColor = Theme.TextSecondary; };
             return b;

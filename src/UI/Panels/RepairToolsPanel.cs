@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Threading;
@@ -26,19 +26,19 @@ namespace Net32.UI.Panels
         private void BuildUI()
         {
             Panel helpBanner = Theme.CreateHelpBanner(
-                "بهینه‌ساز شبکه، اسکنر دستگاه‌ها، تست DNS و مجموعه کامل ریست شبکه",
-                "ماوس را روی هر ابزار ببرید تا توضیح دقیق کاربرد آن نمایش داده شود. قبل از تغییرات سنگین می‌توانید با یک کلیک بکاپ بگیرید.");
+                "تعمیر، اسکن و ریست شبکه محلی",
+                "ماوس را روی هر ابزار ببرید تا توضیح کاربرد آن نمایش داده شود. تنظیمات این بخش مخصوص شبکه محلی است (سرعت اینترنت در بخش مجزا قرار دارد).");
 
-            // Top: Optimizer + Discovery + Backup + Workgroup
-            Panel topCard = Theme.CreateAccentCard(12, Theme.Success);
+            // Top: Local Optimizer + Discovery + Backup
+            Panel topCard = Theme.CreateCard(12);
             topCard.Dock = DockStyle.Top;
-            topCard.Height = 104;
+            topCard.Height = 98;
 
             Label lblTopTitle = new Label
             {
-                Text = "🚀 ابزارهای بهینه‌سازی، اسکن و مدیریت سریع",
+                Text = "ابزارهای بهینه‌سازی، اسکن و بکاپ شبکه محلی",
                 Font = Theme.FontBodyBold,
-                ForeColor = Theme.Success,
+                ForeColor = Theme.TextPrimary,
                 BackColor = Color.Transparent,
                 Dock = DockStyle.Top,
                 Height = 22,
@@ -54,30 +54,24 @@ namespace Net32.UI.Panels
             };
 
             topFlow.Controls.Add(MakeRepairBtn(
-                "🚀 بهینه‌ساز سرعت و پینگ",
+                "بهینه‌ساز شبکه محلی",
                 "optimize",
-                Theme.Success,
-                "TCP Auto-Tuning، RSS و الگوریتم Nagle را بهینه می‌کند و محدودیت سرعت شبکه ویندوز (NetworkThrottlingIndex) را برمی‌دارد."));
+                Theme.Accent,
+                "TCP Auto-Tuning، RSS و الگوریتم Nagle را برای پینگ پایین‌تر و انتقال فایل سریع‌تر در شبکه محلی بهینه می‌کند."));
 
             topFlow.Controls.Add(MakeRepairBtn(
-                "⚡ تست بهترین DNS",
-                "dnsbench",
-                Theme.Teal,
-                "سرعت پینگ سرورهای DNS معتبر (Cloudflare، Google، شکن، ۴۰۳، الکترو، رادار) را تست و سریع‌ترین را معرفی می‌کند."));
-
-            topFlow.Controls.Add(MakeRepairBtn(
-                "🔎 اسکنر دستگاه‌های شبکه",
+                "اسکنر دستگاه‌های شبکه",
                 "lanscan",
-                Theme.Indigo,
+                Theme.BgCardHover,
                 "تمام کامپیوترها، گوشی‌ها و مودم‌های متصل به شبکه محلی شما را همراه با آی‌پی، نام و پینگ پیدا می‌کند."));
 
             topFlow.Controls.Add(MakeRepairBtn(
-                "🔌 بررسی پورت‌های باز",
+                "بررسی پورت‌های باز",
                 "ports",
-                Theme.Purple,
+                Theme.BgCardHover,
                 "وضعیت پورت اشتراک فایل (SMB 445)، پورت‌های Net32 و لیست اتصال‌های فعال TCP را نشان می‌دهد."));
 
-            Button btnBackup = Theme.CreateButton("💾 بکاپ شبکه", Color.FromArgb(71, 85, 105), 115, 36);
+            Button btnBackup = Theme.CreateButton("بکاپ تنظیمات شبکه", Theme.BgCardHover, 145, 36);
             btnBackup.Margin = new Padding(4);
             AttachHoverDesc(btnBackup, "از تمام تنظیمات فعلی آی‌پی، کارت‌های شبکه، Workgroup و پوشه‌های اشتراکی فایل بکاپ JSON می‌گیرد.");
             btnBackup.Click += delegate
@@ -91,15 +85,15 @@ namespace Net32.UI.Panels
             topCard.Controls.Add(lblTopTitle);
 
             // Middle: Full Reset Suite & Workgroup
-            Panel toolsCard = Theme.CreateAccentCard(12, Theme.Warning);
+            Panel toolsCard = Theme.CreateCard(12);
             toolsCard.Dock = DockStyle.Top;
             toolsCard.Height = 166;
 
             Label lblTools = new Label
             {
-                Text = "🛠 ابزارهای تعمیر، ریست کامل شبکه (ipconfig / netsh / nbtstat) و تغییر Workgroup",
+                Text = "ابزارهای تعمیر و ریست شبکه (ipconfig / netsh / nbtstat) و تغییر Workgroup",
                 Font = Theme.FontBodyBold,
-                ForeColor = Theme.AccentHover,
+                ForeColor = Theme.TextPrimary,
                 BackColor = Color.Transparent,
                 Dock = DockStyle.Top,
                 Height = 22,
@@ -115,21 +109,21 @@ namespace Net32.UI.Panels
                 Padding = new Padding(0, 6, 0, 0)
             };
 
-            toolsFlow.Controls.Add(MakeRepairBtn("⚡ ریست کامل و جامع شبکه", "fullreset", Theme.Danger,
+            toolsFlow.Controls.Add(MakeRepairBtn("ریست کامل و جامع شبکه", "fullreset", Theme.Danger,
                 "اجرای یکجای تمام دستورات تعمیر شبکه (Flush/Register DNS + NetBIOS + ARP + Winsock + TCP/IP + Renew IP)."));
-            toolsFlow.Controls.Add(MakeRepairBtn("پاک‌سازی DNS (flushdns)", "flushdns", Theme.Accent,
-                "کش حافظه DNS را خالی می‌کند؛ بسیار مؤثر برای حل مشکل بازنشدن سایت‌ها یا تغییر DNS."));
-            toolsFlow.Controls.Add(MakeRepairBtn("ثبت DNS (registerdns)", "registerdns", Theme.Accent,
+            toolsFlow.Controls.Add(MakeRepairBtn("پاک‌سازی DNS (flushdns)", "flushdns", Theme.BgCardHover,
+                "کش حافظه DNS را خالی می‌کند."));
+            toolsFlow.Controls.Add(MakeRepairBtn("ثبت DNS (registerdns)", "registerdns", Theme.BgCardHover,
                 "نام این کامپیوتر را مجدداً در شبکه و سرور DNS ثبت می‌کند."));
-            toolsFlow.Controls.Add(MakeRepairBtn("تجدید آی‌پی (Renew IP)", "renewip", Theme.Accent,
+            toolsFlow.Controls.Add(MakeRepairBtn("تجدید آی‌پی (Renew IP)", "renewip", Theme.BgCardHover,
                 "آی‌پی فعلی را آزاد کرده (release) و یک آی‌پی تازه از مودم یا روتر می‌گیرد (renew)."));
-            toolsFlow.Controls.Add(MakeRepairBtn("ریست کش NetBIOS", "nbtstat", Theme.Indigo,
+            toolsFlow.Controls.Add(MakeRepairBtn("ریست کش NetBIOS", "nbtstat", Theme.BgCardHover,
                 "جدول نام کامپیوترهای شبکه (nbtstat -R / -RR) را تازه می‌کند؛ کلیدی برای دیده‌شدن سیستم‌های ویندوز ۷ تا ۱۱."));
-            toolsFlow.Controls.Add(MakeRepairBtn("پاک‌سازی ARP", "cleararp", Theme.Accent,
+            toolsFlow.Controls.Add(MakeRepairBtn("پاک‌سازی ARP", "cleararp", Theme.BgCardHover,
                 "جدول حافظه آدرس‌های سخت‌افزاری (MAC) دستگاه‌های شبکه را پاک‌سازی می‌کند."));
-            toolsFlow.Controls.Add(MakeRepairBtn("ریستارت سرویس‌ها", "restartservices", Theme.Success,
+            toolsFlow.Controls.Add(MakeRepairBtn("ریستارت سرویس‌ها", "restartservices", Theme.BgCardHover,
                 "همه ۱۱ سرویس کلیدی شبکه ویندوز را بررسی و مجدداً راه‌اندازی می‌کند."));
-            toolsFlow.Controls.Add(MakeRepairBtn("ریست Winsock / TCP-IP", "tcpip", Theme.Warning,
+            toolsFlow.Controls.Add(MakeRepairBtn("ریست Winsock / TCP-IP", "tcpip", Theme.BgCardHover,
                 "پشته شبکه TCP/IP و Winsock ویندوز را به تنظیمات کارخانه برمی‌گرداند (نیازمند ریستارت)."));
 
             // Compact inline Workgroup changer + shortcuts
@@ -137,7 +131,7 @@ namespace Net32.UI.Panels
             _txtWorkgroup.RightToLeft = RightToLeft.No;
             _txtWorkgroup.Margin = new Padding(4, 8, 4, 4);
 
-            Button btnSetWg = Theme.CreateButton("اعمال Workgroup", Color.FromArgb(51, 65, 85), 125, 34);
+            Button btnSetWg = Theme.CreateButton("اعمال Workgroup", Theme.BgCardHover, 125, 34);
             btnSetWg.Margin = new Padding(4);
             AttachHoverDesc(btnSetWg, "نام گروه کاری (Workgroup) ویندوز را برای هماهنگی با سایر کامپیوترهای شبکه تغییر می‌دهد.");
             btnSetWg.Click += delegate
@@ -148,7 +142,7 @@ namespace Net32.UI.Panels
                 MessageBox.Show(msg, "Workgroup", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
             };
 
-            Button btnNcpa = Theme.CreateButton("کارت‌های شبکه ویندوز", Color.FromArgb(51, 65, 85), 145, 34);
+            Button btnNcpa = Theme.CreateButton("کارت‌های شبکه ویندوز", Theme.BgCardHover, 145, 34);
             btnNcpa.Margin = new Padding(4);
             AttachHoverDesc(btnNcpa, "پنجره استاندارد Network Connections ویندوز (ncpa.cpl) را باز می‌کند.");
             btnNcpa.Click += delegate { Process.Start("ncpa.cpl"); };
@@ -167,9 +161,9 @@ namespace Net32.UI.Panels
 
             _lblToolDesc = new Label
             {
-                Text = "💡 توضیح ابزار: ماوس را روی هر دکمه ببرید تا عملکرد دقیق آن اینجا نمایش داده شود.",
+                Text = "توضیح ابزار: ماوس را روی هر دکمه ببرید تا عملکرد دقیق آن اینجا نمایش داده شود.",
                 Font = Theme.FontSmall,
-                ForeColor = Theme.AccentHover,
+                ForeColor = Theme.TextSecondary,
                 BackColor = Color.Transparent,
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleRight
@@ -184,7 +178,7 @@ namespace Net32.UI.Panels
             {
                 Dock = DockStyle.Fill,
                 BackColor = Theme.BgInput,
-                ForeColor = Color.FromArgb(226, 232, 240),
+                ForeColor = Theme.TextPrimary,
                 BorderStyle = BorderStyle.None,
                 ReadOnly = true,
                 Font = Theme.FontMono

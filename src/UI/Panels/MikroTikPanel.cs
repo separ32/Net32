@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -51,10 +51,10 @@ namespace Net32.UI.Panels
             _txtUser = Theme.CreateInput("admin", 90); _txtUser.RightToLeft = RightToLeft.No;
             _txtPass = Theme.CreateInput("", 105); _txtPass.RightToLeft = RightToLeft.No; _txtPass.UseSystemPasswordChar = true;
 
-            Button btnScan = Theme.CreateButton("📡 کشف روتر میکروتیک", Theme.Purple, 155, 32);
+            Button btnScan = Theme.CreateButton("📡 کشف روتر میکروتیک", Theme.BgCardHover, 155, 32);
             btnScan.Click += delegate { ScanMikroTikAsync(); };
 
-            Button btnWebFig = Theme.CreateButton("🌐 WebFig", Color.FromArgb(71, 85, 105), 85, 32);
+            Button btnWebFig = Theme.CreateButton("🌐 WebFig", Theme.BgCardHover, 85, 32);
             btnWebFig.Click += delegate
             {
                 string ip = _txtHost.Text.Trim();
@@ -97,7 +97,7 @@ namespace Net32.UI.Panels
             cmdBar.Dock = DockStyle.Bottom;
             cmdBar.Height = 54;
 
-            Button btnRunCustom = Theme.CreateButton("▶ اجرای دستور API", Theme.Success, 135, 32);
+            Button btnRunCustom = Theme.CreateButton("▶ اجرای دستور API", Theme.Accent, 135, 32);
             btnRunCustom.Dock = DockStyle.Left;
             btnRunCustom.Click += delegate { RunApiAsync(_txtCustomCmd.Text.Trim()); };
 
@@ -128,7 +128,7 @@ namespace Net32.UI.Panels
             {
                 Dock = DockStyle.Fill,
                 BackColor = Color.FromArgb(8, 12, 22),
-                ForeColor = Color.FromArgb(203, 213, 225),
+                ForeColor = Theme.TextSecondary,
                 BorderStyle = BorderStyle.None,
                 ReadOnly = true,
                 Font = Theme.FontMono

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -98,11 +98,11 @@ namespace Net32.UI.Panels
 
             _cbImportAdapter = Theme.CreateCombo(165);
 
-            _btnApplyImport = Theme.CreateButton("⚡ اعمال روی این سیستم", Theme.Success, 165, 32);
+            _btnApplyImport = Theme.CreateButton("⚡ اعمال روی این سیستم", Theme.Accent, 165, 32);
             _btnApplyImport.Enabled = false;
             _btnApplyImport.Click += delegate { ApplyProfileAsync(_loadedImportProfile); };
 
-            Button btnPinout = Theme.CreateButton("🎨 رنگ‌بندی سوکت RJ45", Theme.Warning, 150, 32);
+            Button btnPinout = Theme.CreateButton("🎨 رنگ‌بندی سوکت RJ45", Theme.BgCardHover, 150, 32);
             btnPinout.Click += delegate { ShowRj45PinoutGuide(); };
 
             impRow.Controls.Add(_btnBrowseImport);
@@ -229,7 +229,7 @@ namespace Net32.UI.Panels
             _txtWorkgroup.RightToLeft = RightToLeft.No;
             _txtWorkgroup.TextChanged += delegate { RebuildPlanPreview(); };
 
-            Button btnExportAll = Theme.CreateButton("📦 ساخت خروجی EXE و JSON همه سیستم‌ها", Theme.Purple, 245, 32);
+            Button btnExportAll = Theme.CreateButton("📦 ساخت خروجی EXE و JSON همه سیستم‌ها", Theme.BgCardHover, 245, 32);
             btnExportAll.Click += delegate { ExportAllProfiles(); };
 
             Button btnApplySelectedHere = Theme.CreateButton("⚡ اعمال ردیف انتخابی", Theme.Accent, 138, 32);
@@ -623,8 +623,8 @@ namespace Net32.UI.Panels
             _hitBoxes.Clear();
 
             Rectangle outer = new Rectangle(1, 1, this.Width - 3, this.Height - 3);
-            using (GraphicsPath bgPath = IconGenerator.RoundedRect(outer, 12))
-            using (LinearGradientBrush bg = new LinearGradientBrush(outer, Color.FromArgb(10, 15, 29), Color.FromArgb(18, 28, 52), 90f))
+            using (GraphicsPath bgPath = IconGenerator.RoundedRect(outer, 8))
+            using (SolidBrush bg = new SolidBrush(Theme.BgInput))
             {
                 g.FillPath(bg, bgPath);
                 using (Pen border = new Pen(Theme.Border, 1)) g.DrawPath(border, bgPath);
@@ -633,7 +633,7 @@ namespace Net32.UI.Panels
             if (_nodes.Count == 0 || this.Width < 120) return;
 
             int visibleCount = Math.Min(_nodes.Count, 8);
-            int hubW = 148, hubH = 42;
+            int hubW = 148, hubH = 40;
             Rectangle hubRect = new Rectangle((this.Width - hubW) / 2, 16, hubW, hubH);
             Point hubBottom = new Point(hubRect.X + hubRect.Width / 2, hubRect.Bottom);
 
@@ -643,7 +643,7 @@ namespace Net32.UI.Panels
             int startX = (this.Width - totalW) / 2;
             int cardY = this.Height - cardH - 18;
 
-            // Draw glowing links from Hub to each PC node
+            // Draw clean links from Hub to each PC node
             for (int i = 0; i < visibleCount; i++)
             {
                 NodeProfile n = _nodes[i];
@@ -654,42 +654,42 @@ namespace Net32.UI.Panels
                 Point nodeTop = new Point(nodeRect.X + nodeRect.Width / 2, nodeRect.Y);
                 bool isWifiLink = n.UseWireless;
 
-                using (Pen linkPen = new Pen(n.IsServer ? Theme.Success : (isWifiLink ? Theme.Purple : Theme.Accent), i == SelectedIndex ? 2.5f : 1.6f))
+                Color linkColor = (i == SelectedIndex) ? Theme.Accent : (n.IsServer ? Theme.Success : Theme.Border);
+                using (Pen linkPen = new Pen(linkColor, i == SelectedIndex ? 2f : 1.3f))
                 {
                     if (isWifiLink) linkPen.DashStyle = DashStyle.Dash;
                     g.DrawBezier(linkPen, hubBottom, new Point(hubBottom.X, hubBottom.Y + 26), new Point(nodeTop.X, nodeTop.Y - 26), nodeTop);
                 }
 
                 // Draw PC Card
-                using (GraphicsPath np = IconGenerator.RoundedRect(nodeRect, 9))
+                using (GraphicsPath np = IconGenerator.RoundedRect(nodeRect, 7))
                 {
-                    Color fillC = (i == SelectedIndex) ? Color.FromArgb(30, 56, 102) : Theme.BgCard;
+                    Color fillC = (i == SelectedIndex) ? Theme.BgCardHover : Theme.BgCard;
                     using (SolidBrush nb = new SolidBrush(fillC)) g.FillPath(nb, np);
-                    using (Pen nbPen = new Pen(n.IsServer ? Theme.Success : (i == SelectedIndex ? Theme.AccentHover : Theme.Border), i == SelectedIndex ? 2f : 1f))
+                    using (Pen nbPen = new Pen(i == SelectedIndex ? Theme.Accent : (n.IsServer ? Theme.Success : Theme.Border), i == SelectedIndex ? 1.5f : 1f))
                         g.DrawPath(nbPen, np);
                 }
 
                 string shortName = !string.IsNullOrEmpty(n.NodeLabel) ? n.NodeLabel : ("PC-" + n.NodeNumber.ToString("00"));
                 if (shortName.Length > 12) shortName = shortName.Substring(0, 12);
-                string iconTitle = (n.IsServer ? "🖥 " : "💻 ") + shortName;
-                TextRenderer.DrawText(g, iconTitle, Theme.FontBodyBold, new Rectangle(nodeRect.X + 2, nodeRect.Y + 6, nodeRect.Width - 4, 20),
+                TextRenderer.DrawText(g, shortName, Theme.FontBodyBold, new Rectangle(nodeRect.X + 2, nodeRect.Y + 6, nodeRect.Width - 4, 20),
                     n.IsServer ? Theme.Success : Theme.TextPrimary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
                 TextRenderer.DrawText(g, n.AssignedIp, Theme.FontSmall, new Rectangle(nodeRect.X + 2, nodeRect.Y + 26, nodeRect.Width - 4, 18),
-                    Theme.AccentHover, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    Theme.TextSecondary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
-                TextRenderer.DrawText(g, isWifiLink ? "📶 Wi-Fi" : "🔌 LAN", new Font(Theme.FontSmall.FontFamily, 7.2f), new Rectangle(nodeRect.X + 2, nodeRect.Y + 43, nodeRect.Width - 4, 16),
+                TextRenderer.DrawText(g, isWifiLink ? "Wi-Fi" : "LAN", new Font(Theme.FontSmall.FontFamily, 7.2f), new Rectangle(nodeRect.X + 2, nodeRect.Y + 43, nodeRect.Width - 4, 16),
                     Theme.TextSecondary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
 
             // Draw Central Hub/Switch/MikroTik Node
-            using (GraphicsPath hp = IconGenerator.RoundedRect(hubRect, 11))
-            using (LinearGradientBrush hg = new LinearGradientBrush(hubRect, Theme.Indigo, Theme.Accent, 0f))
+            using (GraphicsPath hp = IconGenerator.RoundedRect(hubRect, 7))
+            using (SolidBrush hb = new SolidBrush(Theme.BgCardHover))
             {
-                g.FillPath(hg, hp);
-                using (Pen hpPen = new Pen(Color.FromArgb(140, 255, 255, 255), 1.2f)) g.DrawPath(hpPen, hp);
+                g.FillPath(hb, hp);
+                using (Pen hpPen = new Pen(Theme.Border, 1.2f)) g.DrawPath(hpPen, hp);
             }
-            TextRenderer.DrawText(g, "📡 " + _hubLabel, Theme.FontBodyBold, hubRect, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.RightToLeft);
+            TextRenderer.DrawText(g, _hubLabel, Theme.FontBodyBold, hubRect, Theme.TextPrimary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.RightToLeft);
 
             if (_nodes.Count > visibleCount)
             {

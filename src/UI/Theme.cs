@@ -282,16 +282,6 @@ namespace Net32.UI
                     e.Graphics.FillPath(fill, path);
                 }
 
-                if (AccentRightColor != Color.Empty)
-                {
-                    e.Graphics.SetClip(path);
-                    using (SolidBrush rightBrush = new SolidBrush(AccentRightColor))
-                    {
-                        e.Graphics.FillRectangle(rightBrush, rect.Right - 3, rect.Y, 3, rect.Height);
-                    }
-                    e.Graphics.ResetClip();
-                }
-
                 using (Pen pen = new Pen(BorderColor, 1))
                 {
                     e.Graphics.DrawPath(pen, path);
@@ -321,6 +311,8 @@ namespace Net32.UI
         protected override void OnMouseLeave(EventArgs e) { _hover = false; _pressed = false; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnMouseDown(MouseEventArgs mevent) { _pressed = true; Invalidate(); base.OnMouseDown(mevent); }
         protected override void OnMouseUp(MouseEventArgs mevent) { _pressed = false; Invalidate(); base.OnMouseUp(mevent); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
 
         protected override void OnPaint(PaintEventArgs pevent)
         {
@@ -333,7 +325,7 @@ namespace Net32.UI
             }
 
             Color fillCol = BaseColor;
-            if (!this.Enabled) fillCol = Color.FromArgb(30, 30, 34);
+            if (!this.Enabled) fillCol = Color.FromArgb(26, 26, 30);
             else if (_pressed) fillCol = Theme.Darken(BaseColor, 14);
             else if (_hover) fillCol = Theme.Lighten(BaseColor, 14);
 
@@ -344,8 +336,10 @@ namespace Net32.UI
                 {
                     pevent.Graphics.FillPath(solid, path);
                 }
-                Color borderCol = _hover ? Color.FromArgb(80, 255, 255, 255) : Color.FromArgb(26, 255, 255, 255);
-                using (Pen borderPen = new Pen(borderCol, 1))
+                Color borderCol = this.Focused
+                    ? Theme.AccentHover
+                    : (_hover ? Color.FromArgb(72, 255, 255, 255) : Color.FromArgb(26, 255, 255, 255));
+                using (Pen borderPen = new Pen(borderCol, this.Focused ? 1.4f : 1f))
                 {
                     pevent.Graphics.DrawPath(borderPen, path);
                 }

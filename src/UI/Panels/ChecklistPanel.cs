@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Threading;
@@ -59,7 +59,7 @@ namespace Net32.UI.Panels
             toolbar.Height = 52;
             toolbar.Padding = new Padding(0, 10, 0, 6);
 
-            _btnFixAll = Theme.CreateButton("⚡ رفع خودکار همه موارد", Theme.Success, 185, 36);
+            _btnFixAll = Theme.CreateButton("⚡ رفع خودکار همه موارد", Theme.Accent, 185, 36);
             _btnFixAll.Dock = DockStyle.Right;
             _btnFixAll.Click += delegate(object s, EventArgs e) { FixAllAsync(); };
 
@@ -71,7 +71,7 @@ namespace Net32.UI.Panels
 
             Panel g2 = new Panel { Dock = DockStyle.Right, Width = 8 };
 
-            _btnRefresh = Theme.CreateButton("🔄 بررسی مجدد", Color.FromArgb(71, 85, 105), 125, 36);
+            _btnRefresh = Theme.CreateButton("🔄 بررسی مجدد", Theme.BgCardHover, 125, 36);
             _btnRefresh.Dock = DockStyle.Right;
             _btnRefresh.Click += delegate(object s, EventArgs e) { RunChecksAsync(); };
 

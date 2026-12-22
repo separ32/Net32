@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Threading;
@@ -72,7 +72,7 @@ namespace Net32.UI.Panels
                 "لیست تمام پوشه‌هایی که روی این سیستم به اشتراک گذاشته شده‌اند."));
             flow.Controls.Add(MakeQuickCmd("وضعیت وای‌فای", "netsh wlan show interfaces", Theme.Purple,
                 "قدرت سیگنال، سرعت لینک، کانال و مشخصات دقیق کارت شبکه وایرلس را نشان می‌دهد."));
-            flow.Controls.Add(MakeQuickCmd("پورت‌های باز (netstat)", "netstat -an -p TCP", Color.FromArgb(71, 85, 105),
+            flow.Controls.Add(MakeQuickCmd("پورت‌های باز (netstat)", "netstat -an -p TCP", Theme.BgCardHover,
                 "تمام پورت‌های باز و اتصال‌های فعال شبکه روی سیستم را نمایش می‌دهد."));
 
             _lblCmdHelp = new Label
@@ -93,7 +93,7 @@ namespace Net32.UI.Panels
             inputBar.Dock = DockStyle.Bottom;
             inputBar.Height = 56;
 
-            _btnRun = Theme.CreateButton("▶ اجرا", Theme.Success, 86, 32);
+            _btnRun = Theme.CreateButton("▶ اجرا", Theme.Accent, 86, 32);
             _btnRun.Dock = DockStyle.Left;
             _btnRun.Click += delegate { RunUserCommand(); };
 
@@ -112,7 +112,7 @@ namespace Net32.UI.Panels
 
             Panel g2 = new Panel { Dock = DockStyle.Left, Width = 6, BackColor = Color.Transparent };
 
-            _btnClear = Theme.CreateButton("پاک کردن", Color.FromArgb(71, 85, 105), 82, 32);
+            _btnClear = Theme.CreateButton("پاک کردن", Theme.BgCardHover, 82, 32);
             _btnClear.Dock = DockStyle.Left;
             _btnClear.Click += delegate { _console.Clear(); };
 
@@ -219,7 +219,7 @@ namespace Net32.UI.Panels
         {
             if (_console.IsDisposed) return;
 
-            Color c = Color.FromArgb(203, 213, 225);
+            Color c = Theme.TextSecondary;
             if (line.Contains("> ")) c = Theme.AccentHover;
             else if (line.Contains("[ERR]") || line.Contains("[EXCEPTION]") || line.Contains("[TIMEOUT]")) c = Theme.Danger;
             else if (line.Contains("✔")) c = Theme.Success;

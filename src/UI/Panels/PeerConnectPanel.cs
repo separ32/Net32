@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Text;
@@ -110,7 +110,7 @@ namespace Net32.UI.Panels
                 _peerService.AutoPairAndHealEnabled = chkAutoPair.Checked;
             };
 
-            _btnScan = Theme.CreateButton("🔄 بروزرسانی", Color.FromArgb(71, 85, 105), 100, 32);
+            _btnScan = Theme.CreateButton("🔄 بروزرسانی", Theme.BgCardHover, 100, 32);
             _btnScan.Dock = DockStyle.Right;
             _btnScan.Click += delegate(object s, EventArgs e) { ScanPeers(); };
 
@@ -155,20 +155,20 @@ namespace Net32.UI.Panels
                 WrapContents = false
             };
 
-            _btnSendFile = Theme.CreateButton("📤 ارسال مستقیم فایل به سیستم مقابل", Theme.Success, 235, 34);
+            _btnSendFile = Theme.CreateButton("📤 ارسال مستقیم فایل به سیستم مقابل", Theme.Accent, 235, 34);
             _btnSendFile.Click += delegate(object s, EventArgs e) { SendFileAsync(); };
 
-            _btnSpeedTest = Theme.CreateButton("⚡ تست سرعت شبکه (Mbps)", Theme.Warning, 185, 34);
+            _btnSpeedTest = Theme.CreateButton("⚡ تست سرعت شبکه (Mbps)", Theme.BgCardHover, 185, 34);
             _btnSpeedTest.Click += delegate(object s, EventArgs e) { RunSpeedTestAsync(); };
 
-            _btnOpenShares = Theme.CreateButton("📂 پوشه‌های مقابل (\\\\IP)", Color.FromArgb(71, 85, 105), 175, 34);
+            _btnOpenShares = Theme.CreateButton("📂 پوشه‌های مقابل (\\\\IP)", Theme.BgCardHover, 175, 34);
             _btnOpenShares.Click += delegate(object s, EventArgs e)
             {
                 string ip = _txtPeerIp.Text.Trim();
                 if (!string.IsNullOrEmpty(ip)) ShareService.OpenUncInExplorer("\\\\" + ip);
             };
 
-            Button btnSecureCred = Theme.CreateButton("🔐 اتصال امن (با یوزر/رمز)", Theme.Indigo, 185, 34);
+            Button btnSecureCred = Theme.CreateButton("🔐 اتصال امن (با یوزر/رمز)", Theme.BgCardHover, 185, 34);
             btnSecureCred.Click += delegate { OpenSecureCredentialsDialog(); };
 
             actionFlow.Controls.Add(_btnSendFile);
@@ -445,7 +445,7 @@ namespace Net32.UI.Panels
                 tbPass.UseSystemPasswordChar = true;
 
                 Panel btnRow = new Panel { Dock = DockStyle.Bottom, Height = 44 };
-                Button btnOk = Theme.CreateButton("🔐 ذخیره و باز کردن پوشه‌ها", Theme.Success, 210, 36);
+                Button btnOk = Theme.CreateButton("🔐 ذخیره و باز کردن پوشه‌ها", Theme.Accent, 210, 36);
                 btnOk.Dock = DockStyle.Left;
                 btnOk.Click += delegate
                 {
@@ -472,7 +472,7 @@ namespace Net32.UI.Panels
                     }
                 };
 
-                Button btnCancel = Theme.CreateButton("انصراف", Color.FromArgb(71, 85, 105), 90, 36);
+                Button btnCancel = Theme.CreateButton("انصراف", Theme.BgCardHover, 90, 36);
                 btnCancel.Dock = DockStyle.Right;
                 btnCancel.Click += delegate { dlg.Close(); };
 

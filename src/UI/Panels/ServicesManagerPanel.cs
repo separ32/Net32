@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.ServiceProcess;
@@ -79,7 +79,7 @@ namespace Net32.UI.Panels
 
             Panel toolbar = new Panel { Dock = DockStyle.Top, Height = 52, Padding = new Padding(0, 10, 0, 6) };
 
-            _btnFixAll = Theme.CreateButton("⚡ فعال‌سازی خودکار همه سرویس‌های ضروری", Theme.Success, 260, 36);
+            _btnFixAll = Theme.CreateButton("⚡ فعال‌سازی خودکار همه سرویس‌های ضروری", Theme.Accent, 260, 36);
             _btnFixAll.Dock = DockStyle.Right;
             _btnFixAll.Click += delegate(object s, EventArgs e) { FixAllServicesAsync(); };
 
@@ -89,12 +89,12 @@ namespace Net32.UI.Panels
             _btnStartSelected.Click += delegate(object s, EventArgs e) { ControlSelectedService("start"); };
 
             Panel g2 = new Panel { Dock = DockStyle.Right, Width = 8 };
-            _btnRestartSelected = Theme.CreateButton("🔄 ریستارت سرویس", Theme.Warning, 135, 36);
+            _btnRestartSelected = Theme.CreateButton("🔄 ریستارت سرویس", Theme.BgCardHover, 135, 36);
             _btnRestartSelected.Dock = DockStyle.Right;
             _btnRestartSelected.Click += delegate(object s, EventArgs e) { ControlSelectedService("restart"); };
 
             Panel g3 = new Panel { Dock = DockStyle.Right, Width = 8 };
-            _btnRefresh = Theme.CreateButton("بروزرسانی", Color.FromArgb(71, 85, 105), 95, 36);
+            _btnRefresh = Theme.CreateButton("بروزرسانی", Theme.BgCardHover, 95, 36);
             _btnRefresh.Dock = DockStyle.Right;
             _btnRefresh.Click += delegate(object s, EventArgs e) { RefreshServicesAsync(); };
 

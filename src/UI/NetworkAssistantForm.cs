@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -88,8 +88,8 @@ namespace Net32.UI
             {
                 using (LinearGradientBrush grad = new LinearGradientBrush(
                     header.ClientRectangle,
-                    Color.FromArgb(15, 23, 42),
-                    Color.FromArgb(24, 42, 78),
+                    Theme.BgSidebar,
+                    Theme.BgSidebar,
                     0f))
                 {
                     e.Graphics.FillRectangle(grad, header.ClientRectangle);
@@ -145,7 +145,7 @@ namespace Net32.UI
             _btnNext.Dock = DockStyle.Left;
             _btnNext.Click += OnNextClicked;
 
-            _btnBack = Theme.CreateButton("▶  بازگشت", Color.FromArgb(71, 85, 105), 115, 38);
+            _btnBack = Theme.CreateButton("▶  بازگشت", Theme.BgCardHover, 115, 38);
             _btnBack.Dock = DockStyle.Right;
             _btnBack.Click += delegate(object s, EventArgs e)
             {
@@ -239,7 +239,7 @@ namespace Net32.UI
             RoundedCard topoCard = new RoundedCard
             {
                 Dock = DockStyle.Fill,
-                CardColor = Color.FromArgb(26, 30, 58),
+                CardColor = Theme.BgCard,
                 BorderColor = Theme.Indigo,
                 AccentRightColor = Theme.Indigo,
                 CornerRadius = 10,
@@ -292,7 +292,7 @@ namespace Net32.UI
             RoundedCard card = new RoundedCard
             {
                 Dock = DockStyle.Fill,
-                CardColor = selected ? Color.FromArgb(26, 46, 82) : Theme.BgCard,
+                CardColor = selected ? Theme.BgCardHover : Theme.BgCard,
                 BorderColor = selected ? color : Theme.Border,
                 AccentRightColor = color,
                 CornerRadius = 10,
