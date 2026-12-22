@@ -193,7 +193,7 @@ namespace Net32.UI.Panels
             _chkWarpScan = new CheckBox
             {
                 Text = "اسکن خودکار بهترین IP کلودفلر (--scan)",
-                Checked = true,
+                Checked = false,
                 AutoSize = true,
                 ForeColor = Theme.TextPrimary,
                 BackColor = Color.Transparent,
@@ -269,9 +269,18 @@ namespace Net32.UI.Panels
                 string adapter = _cbDnsAdapter.SelectedItem != null ? _cbDnsAdapter.SelectedItem.ToString() : "";
                 DnsPreset preset = _cbDnsPreset.SelectedItem as DnsPreset;
                 if (preset == null) return;
-                string msg;
-                bool ok = FreeAccessService.ApplyDnsToAdapter(adapter, preset.Primary, preset.Secondary, out msg);
-                AppendLog((ok ? "✔ " : "✖ ") + msg);
+                btnApplyDns.Enabled = false;
+                AppendLog("در حال اعمال DNS روی کارت «" + adapter + "» ...");
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    string msg;
+                    bool ok = FreeAccessService.ApplyDnsToAdapter(adapter, preset.Primary, preset.Secondary, out msg);
+                    SafeLog((ok ? "✔ " : "✖ ") + msg);
+                    if (!this.IsDisposed && this.IsHandleCreated)
+                    {
+                        this.BeginInvoke((MethodInvoker)delegate { btnApplyDns.Enabled = true; });
+                    }
+                });
             };
 
             Button btnResetDns = Theme.CreateButton("DNS خودکار (DHCP)", Theme.BgCardHover, 140, 34);
@@ -279,9 +288,17 @@ namespace Net32.UI.Panels
             btnResetDns.Click += delegate
             {
                 string adapter = _cbDnsAdapter.SelectedItem != null ? _cbDnsAdapter.SelectedItem.ToString() : "";
-                string msg;
-                bool ok = FreeAccessService.ResetDnsToDhcp(adapter, out msg);
-                AppendLog((ok ? "✔ " : "✖ ") + msg);
+                btnResetDns.Enabled = false;
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    string msg;
+                    bool ok = FreeAccessService.ResetDnsToDhcp(adapter, out msg);
+                    SafeLog((ok ? "✔ " : "✖ ") + msg);
+                    if (!this.IsDisposed && this.IsHandleCreated)
+                    {
+                        this.BeginInvoke((MethodInvoker)delegate { btnResetDns.Enabled = true; });
+                    }
+                });
             };
 
             dnsRow.Controls.Add(MakeFieldLabel("کارت شبکه:"));

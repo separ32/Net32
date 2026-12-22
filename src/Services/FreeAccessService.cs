@@ -196,7 +196,9 @@ namespace Net32.Services
             StopCore(false);
 
             StringBuilder args = new StringBuilder();
-            args.Append("--bind 127.0.0.1:" + localPort);
+            // Always use -4 (IPv4 endpoints) so broken ISP IPv6 never causes hangs!
+            args.Append("-4 --bind 127.0.0.1:" + localPort);
+            args.Append(" --cache-dir \"" + CoreDirectory + "\"");
             if (enableScan) args.Append(" --scan");
 
             if (mode == "gool")
@@ -205,11 +207,8 @@ namespace Net32.Services
             }
             else if (mode == "psiphon")
             {
-                args.Append(" --cfon");
-                if (!string.IsNullOrEmpty(psiphonCountry) && psiphonCountry != "AUTO")
-                {
-                    args.Append(" --country " + psiphonCountry);
-                }
+                string cc = (!string.IsNullOrEmpty(psiphonCountry) && psiphonCountry != "AUTO") ? psiphonCountry : "AT";
+                args.Append(" --cfon --country " + cc);
             }
 
             try
@@ -246,11 +245,40 @@ namespace Net32.Services
                     _coreProcess = p;
                 }
 
+                // Wait in background until SOCKS5 port is actually listening before enabling Windows System Proxy!
                 if (setSystemProxy)
                 {
-                    string pMsg;
-                    SetWindowsSystemProxy(true, "127.0.0.1:" + localPort, true, out pMsg);
-                    if (onLog != null) onLog("✔ " + pMsg);
+                    System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                    {
+                        bool ready = false;
+                        for (int i = 0; i < 40; i++)
+                        {
+                            if (!IsCoreRunning) return;
+                            if (SystemInfoService.IsTcpPortOpen("127.0.0.1", localPort, 300))
+                            {
+                                ready = true;
+                                break;
+                            }
+                            System.Threading.Thread.Sleep(500);
+                        }
+
+                        if (!IsCoreRunning) return;
+                        if (ready)
+                        {
+                            string pMsg;
+                            // CRITICAL: warp-plus serves SOCKS5, so Windows ProxyServer MUST use "socks=127.0.0.1:port"!
+                            SetWindowsSystemProxy(true, "socks=127.0.0.1:" + localPort, true, out pMsg);
+                            if (onLog != null)
+                            {
+                                onLog("✔ تونل متصل شد و پورت SOCKS5 روی 127.0.0.1:" + localPort + " آماده است.");
+                                onLog("✔ " + pMsg);
+                            }
+                        }
+                        else if (onLog != null)
+                        {
+                            onLog("⚠ اتصال به سرور کلودفلر طول کشید؛ لطفاً چند ثانیه دیگر صبر کنید یا حالت Gool / اسکن IP را امتحان کنید.");
+                        }
+                    });
                 }
 
                 return true;
@@ -297,7 +325,13 @@ namespace Net32.Services
                 return false;
             }
 
-            CommandResult r1 = CommandRunner.Run("netsh", string.Format("interface ipv4 set dns name=\"{0}\" static {1} primary", adapterName, primaryDns));
+            // Use validate=no so netsh applies DNS immediately without hanging or failing validation!
+            CommandResult r1 = CommandRunner.Run("netsh", string.Format("interface ipv4 set dnsservers name=\"{0}\" source=static address={1} register=primary validate=no", adapterName, primaryDns));
+            if (r1.ExitCode != 0)
+            {
+                // Fallback syntax for older Windows 7 netsh
+                r1 = CommandRunner.Run("netsh", string.Format("interface ipv4 set dns name=\"{0}\" static {1} primary", adapterName, primaryDns));
+            }
             if (r1.ExitCode != 0)
             {
                 message = "خطا در تنظیم DNS اصلی: " + (string.IsNullOrWhiteSpace(r1.StdErr) ? r1.StdOut : r1.StdErr);
@@ -306,11 +340,20 @@ namespace Net32.Services
 
             if (!string.IsNullOrWhiteSpace(secondaryDns))
             {
-                CommandRunner.Run("netsh", string.Format("interface ipv4 add dns name=\"{0}\" {1} index=2", adapterName, secondaryDns));
+                CommandResult r2 = CommandRunner.Run("netsh", string.Format("interface ipv4 add dnsservers name=\"{0}\" address={1} index=2 validate=no", adapterName, secondaryDns));
+                if (r2.ExitCode != 0)
+                {
+                    CommandRunner.Run("netsh", string.Format("interface ipv4 add dns name=\"{0}\" {1} index=2", adapterName, secondaryDns));
+                }
             }
 
+            // Flush DNS cache and verify applied configuration
             CommandRunner.Run("ipconfig", "/flushdns");
-            message = string.Format("DNS کارت شبکه «{0}» به {1} / {2} تغییر یافت و کش DNS پاک شد.", adapterName, primaryDns, secondaryDns);
+            CommandResult verify = CommandRunner.Run("netsh", string.Format("interface ipv4 show dnsservers name=\"{0}\"", adapterName));
+            string verifyText = (verify.StdOut ?? "").Trim();
+
+            message = string.Format("DNS کارت شبکه «{0}» به {1} / {2} تغییر یافت و کش DNS پاک شد.\r\nنکته مهم مرورگرها: اگر از Chrome/Edge استفاده می‌کنید و DNS آنتی‌تحریم اثر نکرد، گزینه Use Secure DNS را در تنظیمات مرورگر خاموش کنید تا از DNS ویندوز استفاده کند.\r\n{3}",
+                adapterName, primaryDns, secondaryDns, verifyText);
             return true;
         }
 
