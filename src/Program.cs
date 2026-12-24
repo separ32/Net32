@@ -22,21 +22,27 @@ namespace Net32
 
             UpdateService.EnsureTls12();
 
-            // Check for CLI headless mode: Net32.exe --apply "PC-04_Client.net32.json"
+            // Check for CLI modes: --apply <json>, --tray (background startup)
             string applyProfilePath = null;
             string initialProfile = null;
+            bool startInTray = false;
             if (args != null && args.Length > 0)
             {
                 for (int i = 0; i < args.Length; i++)
                 {
-                    if ((args[i].Equals("--apply", StringComparison.OrdinalIgnoreCase) ||
+                    if (args[i].Equals("--tray", StringComparison.OrdinalIgnoreCase) ||
+                        args[i].Equals("--background", StringComparison.OrdinalIgnoreCase))
+                    {
+                        startInTray = true;
+                    }
+                    else if ((args[i].Equals("--apply", StringComparison.OrdinalIgnoreCase) ||
                          args[i].Equals("-a", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
                     {
                         applyProfilePath = args[i + 1];
                         break;
                     }
                 }
-                if (string.IsNullOrEmpty(applyProfilePath))
+                if (string.IsNullOrEmpty(applyProfilePath) && !startInTray)
                 {
                     initialProfile = args[0];
                 }
@@ -51,7 +57,7 @@ namespace Net32
                     psi.FileName = Application.ExecutablePath;
                     psi.Arguments = !string.IsNullOrEmpty(applyProfilePath)
                         ? "--apply \"" + applyProfilePath + "\""
-                        : (string.IsNullOrEmpty(initialProfile) ? "" : "\"" + initialProfile + "\"");
+                        : (startInTray ? "--tray" : (string.IsNullOrEmpty(initialProfile) ? "" : "\"" + initialProfile + "\""));
                     psi.UseShellExecute = true;
                     psi.Verb = "runas";
                     Process.Start(psi);
@@ -106,8 +112,26 @@ namespace Net32
                 DiagnosticsService.FixCheckItem("fw_ping", config, out dummy);
             }
 
-            Application.Run(new MainForm(config, initialProfile));
-            return 0;
+            // Single-instance check: if Net32 is already running in Tray, wake it up cleanly!
+            bool createdNew;
+            using (System.Threading.Mutex mutex = new System.Threading.Mutex(true, "Local\\Net32_SingleInstance_v3", out createdNew))
+            {
+                if (!createdNew)
+                {
+                    try
+                    {
+                        using (System.Threading.EventWaitHandle wake = System.Threading.EventWaitHandle.OpenExisting("Local\\Net32_WakeWindow_v3"))
+                        {
+                            wake.Set();
+                        }
+                    }
+                    catch { }
+                    return 0;
+                }
+
+                Application.Run(new MainForm(config, initialProfile, startInTray));
+                return 0;
+            }
         }
     }
 }

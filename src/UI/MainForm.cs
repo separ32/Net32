@@ -36,6 +36,11 @@ namespace Net32.UI
         private ListBox _searchPopup;
         private bool _searchPlaceholderActive = true;
         private readonly List<SearchEntry> _searchIndex = new List<SearchEntry>();
+        private NotifyIcon _trayIcon;
+        private bool _forceExit;
+        private bool _trayHintShown;
+        private bool _startInTray;
+        private EventWaitHandle _wakeEvent;
 
         private class SearchEntry
         {
@@ -68,11 +73,14 @@ namespace Net32.UI
         private MikroTikPanel _mikroTikPanel;
         private HelpAndUpdatePanel _helpPanel;
 
-        public MainForm(AppConfig config) : this(config, null) { }
+        public MainForm(AppConfig config) : this(config, null, false) { }
 
-        public MainForm(AppConfig config, string initialProfilePath)
+        public MainForm(AppConfig config, string initialProfilePath) : this(config, initialProfilePath, false) { }
+
+        public MainForm(AppConfig config, string initialProfilePath, bool startInTray)
         {
             _config = config;
+            _startInTray = startInTray;
             _peerService = new PeerNetworkService(_config);
 
             this.Text = AppInfo.DisplayName + " v" + AppInfo.Version;
@@ -109,6 +117,23 @@ namespace Net32.UI
             _peerService.FileReceived += OnPeerFileReceived;
             _peerService.PeerAutoHealed += OnPeerAutoHealed;
             _peerService.Start();
+            PersistenceService.StartBackgroundKeeper();
+            SetupSystemTray();
+            StartSingleInstanceWakeListener();
+
+            if (_startInTray)
+            {
+                this.ShowInTaskbar = false;
+                this.WindowState = FormWindowState.Minimized;
+                this.Shown += delegate
+                {
+                    if (_startInTray)
+                    {
+                        _startInTray = false;
+                        this.Hide();
+                    }
+                };
+            }
 
             if (_config.AutoCheckUpdates)
             {
@@ -117,10 +142,33 @@ namespace Net32.UI
 
             this.FormClosing += delegate(object s, FormClosingEventArgs e)
             {
+                if (!_forceExit && e.CloseReason == CloseReason.UserClosing)
+                {
+                    e.Cancel = true;
+                    this.Hide();
+                    this.ShowInTaskbar = false;
+                    if (!_trayHintShown && _trayIcon != null)
+                    {
+                        _trayHintShown = true;
+                        _trayIcon.ShowBalloonTip(2500, "Net32 در پس‌زمینه فعال است", "برای پایداری اشتراک پوشه‌ها، درایوهای شبکه و اتصال، برنامه کنار ساعت ویندوز فعال ماند.", ToolTipIcon.Info);
+                    }
+                    return;
+                }
+
+                PersistenceService.StopBackgroundKeeper();
                 _peerService.Stop();
                 if (FreeAccessService.IsCoreRunning)
                 {
                     FreeAccessService.StopCore(true);
+                }
+                if (_trayIcon != null)
+                {
+                    _trayIcon.Visible = false;
+                    _trayIcon.Dispose();
+                }
+                if (_wakeEvent != null)
+                {
+                    try { _wakeEvent.Set(); _wakeEvent.Dispose(); } catch { }
                 }
             };
         }
@@ -692,6 +740,94 @@ namespace Net32.UI
             {
                 _dashboardPanel.SelectGoalPreset(entry.GoalKey);
             }
+        }
+
+        private void SetupSystemTray()
+        {
+            ContextMenuStrip menu = new ContextMenuStrip();
+            menu.RightToLeft = RightToLeft.Yes;
+            menu.Font = Theme.FontSmall;
+
+            ToolStripMenuItem miOpen = new ToolStripMenuItem("باز کردن پنجره Net32");
+            miOpen.Click += delegate { RestoreFromTray(); };
+
+            ToolStripMenuItem miKeepNow = new ToolStripMenuItem("همگام‌سازی فوری درایوها و اشتراک‌ها");
+            miKeepNow.Click += delegate
+            {
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    string res = PersistenceService.EnsureAllPersistentResources();
+                    if (_trayIcon != null) _trayIcon.ShowBalloonTip(2500, "Net32", res, ToolTipIcon.Info);
+                });
+            };
+
+            ToolStripMenuItem miAutoStart = new ToolStripMenuItem("اجرای خودکار همراه با ویندوز");
+            miAutoStart.Checked = PersistenceService.IsAutoStartEnabled();
+            miAutoStart.Click += delegate
+            {
+                bool next = !miAutoStart.Checked;
+                string msg;
+                if (PersistenceService.SetAutoStartEnabled(next, Application.ExecutablePath, out msg))
+                {
+                    miAutoStart.Checked = next;
+                }
+                if (_trayIcon != null) _trayIcon.ShowBalloonTip(2500, "Net32", msg, ToolTipIcon.Info);
+            };
+
+            ToolStripMenuItem miExit = new ToolStripMenuItem("خروج کامل از برنامه");
+            miExit.Click += delegate
+            {
+                _forceExit = true;
+                this.Close();
+            };
+
+            menu.Items.Add(miOpen);
+            menu.Items.Add(miKeepNow);
+            menu.Items.Add(miAutoStart);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(miExit);
+
+            _trayIcon = new NotifyIcon();
+            _trayIcon.Icon = this.Icon;
+            _trayIcon.Text = "Net32 — سرویس پس‌زمینه شبکه فعال است";
+            _trayIcon.ContextMenuStrip = menu;
+            _trayIcon.Visible = true;
+            _trayIcon.DoubleClick += delegate { RestoreFromTray(); };
+        }
+
+        private void RestoreFromTray()
+        {
+            this.ShowInTaskbar = true;
+            this.Show();
+            if (this.WindowState == FormWindowState.Minimized)
+                this.WindowState = FormWindowState.Normal;
+            this.Activate();
+            this.BringToFront();
+        }
+
+        private void StartSingleInstanceWakeListener()
+        {
+            try
+            {
+                _wakeEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\Net32_WakeWindow_v3");
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    while (!_forceExit && !this.IsDisposed)
+                    {
+                        try
+                        {
+                            _wakeEvent.WaitOne();
+                            if (_forceExit || this.IsDisposed) break;
+                            if (this.IsHandleCreated)
+                            {
+                                this.BeginInvoke((MethodInvoker)delegate { RestoreFromTray(); });
+                            }
+                        }
+                        catch { break; }
+                    }
+                });
+            }
+            catch { }
         }
 
         private void CheckUpdatesSilently()

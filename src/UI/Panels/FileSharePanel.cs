@@ -131,6 +131,10 @@ namespace Net32.UI.Panels
             {
                 string msg;
                 bool ok = ShareService.CreateShare(_txtFolder.Text.Trim(), _txtShareName.Text.Trim(), _chkAllowWrite.Checked, _txtSharePassword.Text.Trim(), out msg);
+                if (ok)
+                {
+                    PersistenceService.RememberSharedFolder(_txtShareName.Text.Trim(), _txtFolder.Text.Trim());
+                }
                 if (ok && _peerService != null)
                 {
                     // Immediately broadcast updated share list & Net32Share username hint to all peers on the LAN!
@@ -209,6 +213,7 @@ namespace Net32.UI.Panels
                     string name = Convert.ToString(_gridShares.SelectedRows[0].Cells[0].Value);
                     string msg;
                     ShareService.RemoveShare(name, out msg);
+                    PersistenceService.ForgetSharedFolder(name);
                     MessageBox.Show(msg, "حذف اشتراک", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     RefreshShares();
                 }
@@ -322,12 +327,17 @@ namespace Net32.UI.Panels
                 EnsureCredentialsForUnc(unc, ref user, ref pass);
 
                 string msg;
+                string driveLetter = _cbDriveLetter.SelectedItem.ToString();
                 bool ok = ShareService.MapNetworkDrive(
-                    _cbDriveLetter.SelectedItem.ToString(),
+                    driveLetter,
                     unc,
                     user,
                     pass,
                     out msg);
+                if (ok)
+                {
+                    PersistenceService.RememberMappedDrive(driveLetter, unc, user, pass);
+                }
                 MessageBox.Show(msg, ok ? "موفق" : "خطا", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Error);
             };
 
