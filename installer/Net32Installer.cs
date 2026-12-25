@@ -10,14 +10,14 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Net32 Setup — نصب‌کننده رسمی Net32")]
 [assembly: AssemblyProduct("Net32")]
 [assembly: AssemblyCompany("separ32")]
-[assembly: AssemblyVersion("3.0.0.0")]
-[assembly: AssemblyFileVersion("3.0.0.0")]
+[assembly: AssemblyVersion("3.1.0.0")]
+[assembly: AssemblyFileVersion("3.1.0.0")]
 
 namespace Net32Setup
 {
     internal static class Program
     {
-        public const string Version = "3.0.0";
+        public const string Version = "3.1.0";
         public const string TaskName = "Net32BackgroundAgent";
         public const string UninstallRegKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Net32";
 

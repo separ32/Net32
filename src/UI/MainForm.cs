@@ -69,6 +69,7 @@ namespace Net32.UI
         private RepairToolsPanel _repairPanel;
         private InternetOptimizerPanel _internetOptPanel;
         private FreeAccessPanel _freeAccessPanel;
+        private NetMergePanel _netMergePanel;
         private TerminalPanel _terminalPanel;
         private MikroTikPanel _mikroTikPanel;
         private HelpAndUpdatePanel _helpPanel;
@@ -160,6 +161,10 @@ namespace Net32.UI
                 if (FreeAccessService.IsCoreRunning)
                 {
                     FreeAccessService.StopCore(true);
+                }
+                if (NetMergeService.IsRunning)
+                {
+                    NetMergeService.StopMerging(true, null);
                 }
                 if (_trayIcon != null)
                 {
@@ -572,6 +577,7 @@ namespace Net32.UI
             _repairPanel = new RepairToolsPanel();
             _internetOptPanel = new InternetOptimizerPanel();
             _freeAccessPanel = new FreeAccessPanel();
+            _netMergePanel = new NetMergePanel();
             _terminalPanel = new TerminalPanel();
             _mikroTikPanel = new MikroTikPanel();
             _helpPanel = new HelpAndUpdatePanel();
@@ -588,8 +594,9 @@ namespace Net32.UI
             _checksGroup.AddSubTab("checklist", "چک‌لیست شبکه", _checklistPanel);
             _checksGroup.AddSubTab("services", "سرویس‌های ویندوز", _servicesPanel);
 
-            // Group 3: Separate Internet Speed, Free Access (WARP/Psiphon/DNS), Local Repair, Terminal & MikroTik
+            // Group 3: NetMerge, Free Access, Internet Speed, Local Repair, Terminal & MikroTik
             _toolsGroup = new TabGroupPanel();
+            _toolsGroup.AddSubTab("netmerge", "ادغام اینترنت‌ها", _netMergePanel);
             _toolsGroup.AddSubTab("freeaccess", "اتصال آزاد و DNS", _freeAccessPanel);
             _toolsGroup.AddSubTab("internetopt", "سرعت اینترنت", _internetOptPanel);
             _toolsGroup.AddSubTab("repair", "تعمیر و ریست شبکه", _repairPanel);
@@ -623,7 +630,7 @@ namespace Net32.UI
                 mainKey = "checks";
                 _checksGroup.SelectSubTab(key);
             }
-            else if (key == "terminal" || key == "repair" || key == "mikrotik" || key == "internetopt" || key == "freeaccess")
+            else if (key == "terminal" || key == "repair" || key == "mikrotik" || key == "internetopt" || key == "freeaccess" || key == "netmerge")
             {
                 mainKey = "tools";
                 _toolsGroup.SelectSubTab(key);
@@ -667,6 +674,7 @@ namespace Net32.UI
             AddSearch("چک‌لیست عیب‌یابی خودکار شبکه", "چک لیست عیب یابی فایروال workgroup پروفایل private", "checklist", null, false);
             AddSearch("مدیریت ۱۴ سرویس شبکه ویندوز", "سرویس ویندوز services lanmanserver fdrespub wlansvc", "services", null, false);
             AddSearch("ترمینال شبکه (ping / ipconfig / netsh)", "ترمینال terminal cmd پینگ ipconfig netsh nbtstat", "terminal", null, false);
+            AddSearch("ادغام چند اینترنت (NetMerge — Wi-Fi + LAN + USB گوشی)", "ادغام اینترنت net-merge merge ترکیب وای فای لن گوشی tethering load balance سرعت دانلود", "netmerge", null, false);
             AddSearch("اتصال آزاد (WARP / Psiphon / DNS آنتی‌تحریم / LAN Bypass)", "وارپ warp سایفون psiphon gool hiddify مهسا فیلترشکن dns شکن 403 الکترو پروکسی lan bypass", "freeaccess", null, false);
             AddSearch("بهینه‌ساز اختصاصی سرعت اینترنت (دانلود و آپلود)", "سرعت اینترنت دانلود آپلود download upload internet boost qos cubic", "internetopt", null, false);
             AddSearch("تعمیر، اسکنر و ریست شبکه محلی", "تعمیر شبکه اسکنر پورت ریست بکاپ backup flushdns winsock", "repair", null, false);
